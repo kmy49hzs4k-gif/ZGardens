@@ -126,6 +126,21 @@
       font-weight: 650;
     }
 
+    .calendar-strip {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 26px;
+      border-bottom: 1px solid #385440;
+      background: #172e20;
+    }
+
+    .calendar-month { color: #d0e76a; font-size: 11px; font-weight: 850; letter-spacing: .14em; }
+    .calendar-days { display: grid; grid-template-columns: repeat(31, minmax(14px, 1fr)); gap: 3px; flex: 1; }
+    .calendar-day { display: grid; place-items: center; height: 22px; border-radius: 6px; color: #82977b; font-size: 9px; font-weight: 750; }
+    .calendar-day.today { background: #d0e76a; color: #183c2b; }
+    .weather-badge { padding: 5px 9px; border: 1px solid #607b54; border-radius: 999px; color: #e7ecd9; font-size: 11px; font-weight: 750; white-space: nowrap; }
+
     .layout {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 260px;
@@ -568,6 +583,11 @@
       </div>
       <div class="day-label" id="dayLabel">DAY 1 ·</div>
     </header>
+    <section class="calendar-strip" aria-label="January calendar">
+      <span class="calendar-month">JANUARY</span>
+      <div class="calendar-days" id="calendarDays" aria-label="Days in January"></div>
+      <span class="weather-badge" id="weatherBadge">☀️ Sunny</span>
+    </section>
 
     <div class="layout">
       <section class="yard-wrap" aria-label="Game field">
@@ -685,6 +705,7 @@
             <div class="control-line"><span class="key">B</span><span>pick up or set down basket</span></div>
             <div class="control-line"><span class="key">M</span><span>make the bed</span></div>
             <div class="control-line"><span class="key">Z</span><span>sleep in bed at night</span></div>
+            <div class="control-line"><span class="key">H</span><span>command sheep dog to herd to shearing shed</span></div>
             <div class="control-line"><span class="key">1–6</span><span>take seed packets at the garden shed</span></div>
             <div class="control-line"><span class="key">P</span><span>pause / resume</span></div>
             <div class="control-line"><span class="key">🛒</span><span>open the shop</span></div>
@@ -715,6 +736,14 @@
         <article class="shop-item" data-shop="garden">
           <div><h3>Fertilizer sack</h3><p>Collect it from the tool shed and apply it to a growing bed.</p></div>
           <button class="shop-buy" id="buyFertilizer" type="button">20 coins</button>
+        </article>
+        <article class="shop-item" data-shop="store">
+          <div><h3>Tea refill</h3><p>Adds 5 tea bags to the kitchen tea box. <span id="teaStock">5 tea bags left.</span></p></div>
+          <button class="shop-buy" id="buyTea" type="button">5 coins</button>
+        </article>
+        <article class="shop-item" data-shop="store">
+          <div><h3>Coffee refill</h3><p>Adds 5 servings to the kitchen coffee box. <span id="coffeeStock">5 servings left.</span></p></div>
+          <button class="shop-buy" id="buyCoffee" type="button">5 coins</button>
         </article>
       </div>
     </section>
@@ -778,6 +807,8 @@
     const well = { x: 145, y: 560, radius: 56 };
     const gardenGate = { x: 990, y: 565, radius: 52 };
     const orchardGate = { x: 850, y: 565, radius: 50 };
+    const forestGate = { x: 710, y: 565, radius: 50 };
+    const forestExit = { x: 95, y: 575, radius: 56 };
     const orchardExit = { x: 95, y: 575, radius: 56 };
     const orchardPackingStation = { x: 1015, y: 555, radius: 58 };
     const appleWheelbarrowCapacity = 15;
@@ -809,6 +840,9 @@
     const tapStation = { x: 620, y: 430, radius: 42 };
     const teaBoxStation = { x: 700, y: 430, radius: 42 };
     const coffeeBoxStation = { x: 760, y: 430, radius: 42 };
+    const fireplaceWoodBin = { x: 460, y: 275, radius: 52 };
+    const garageWoodRack = { x: 310, y: 205, radius: 64 };
+    const garageToolRack = { x: 405, y: 205, radius: 52 };
     const fertilizerShed = { x: 150, y: 500, radius: 48 };
     const gardenCompostStation = { x: 150, y: 385, radius: 48 };
     const seedPackets = [
@@ -1013,6 +1047,8 @@
     const flowerFill = document.querySelector("#flowerFill");
     const wateringCanStatus = document.querySelector("#wateringCanStatus");
     const dayLabel = document.querySelector("#dayLabel");
+    const calendarDays = document.querySelector("#calendarDays");
+    const weatherBadge = document.querySelector("#weatherBadge");
     const dayCount = document.querySelector("#dayCount");
     const fuelEl = document.querySelector("#fuel");
     const fuelHint = document.querySelector("#fuelHint");
@@ -1042,6 +1078,14 @@
     const buyCatcherButton = document.querySelector("#buyCatcher");
     const buyMowerButton = document.querySelector("#buyMower");
     const buyFertilizerButton = document.querySelector("#buyFertilizer");
+    const buyCoffeeButton = document.querySelector("#buyCoffee");
+    const coffeeStockEl = document.querySelector("#coffeeStock");
+    const buyTeaButton = document.querySelector("#buyTea");
+    const teaStockEl = document.querySelector("#teaStock");
+    const TEA_PRICE = 5;
+    const TEA_BAGS_PER_PURCHASE = 5;
+    const COFFEE_PRICE = 5;
+    const COFFEE_SERVINGS_PER_PURCHASE = 5;
     const energyEl = document.querySelector("#energy");
     const energyHint = document.querySelector("#energyHint");
     const energyProgress = document.querySelector("#energyProgress");
@@ -1072,6 +1116,12 @@
     let coins = 0;
     let energy = 100;
     let wheelbarrowApples = 0;
+    let woodBinLogs = 0;
+    let forestWheelbarrowLogs = 0;
+    let forestTool = null;
+    let fireEarnedDay = 0;
+    let quadRiding = false;
+    const quad = { x: 590, y: 500, angle: 0 };
     let catcherUpgradeOwned = false;
     let mowerUpgradeOwned = false;
     let mowerSizeMultiplier = 1;
@@ -1095,6 +1145,9 @@
     let drinkReady = false;
     let lastMowRewardDay = 0;
     let day = 1;
+    const januaryWeather = ["sunny", "windy", "raining", "sunny", "snowing", "windy", "sunny"];
+    let weather = januaryWeather[0];
+    let previousWeather = weather;
     let dayRemaining = 300;
     let isNight = false;
     let sleepRemaining = 0;
@@ -1791,6 +1844,75 @@
       targetCtx.restore();
     }
 
+    function weatherIcon() {
+      return ({ sunny: "☀️", raining: "🌧️", windy: "🌬️", snowing: "❄️" })[weather];
+    }
+
+    function weatherNeedsShelter() {
+      return weather === "raining" || weather === "snowing";
+    }
+
+    function drawWeatherEffects(targetCtx, time, width, height) {
+      if (weather === "sunny") {
+        targetCtx.fillStyle = "#fff3ae99";
+        targetCtx.beginPath(); targetCtx.arc(width - 54, 54, 23, 0, Math.PI * 2); targetCtx.fill();
+        return;
+      }
+      if (weather === "windy") {
+        targetCtx.strokeStyle = "#ecf5df75"; targetCtx.lineWidth = 2;
+        for (let i = 0; i < 10; i++) {
+          const y = (i * 71 + time / 9) % height;
+          const x = (i * 137 + time / 4) % width;
+          targetCtx.beginPath(); targetCtx.moveTo(x - 34, y); targetCtx.quadraticCurveTo(x, y - 7, x + 32, y); targetCtx.stroke();
+        }
+        return;
+      }
+      const snowing = weather === "snowing";
+      targetCtx.strokeStyle = snowing ? "#f7fbffda" : "#b9daefa8";
+      targetCtx.lineWidth = snowing ? 3 : 1.4;
+      for (let i = 0; i < 110; i++) {
+        const x = (i * 83 + time * (snowing ? .025 : .09)) % width;
+        const y = (i * 47 + time * (snowing ? .06 : .22)) % height;
+        targetCtx.beginPath();
+        if (snowing) { targetCtx.arc(x, y, 1.7, 0, Math.PI * 2); }
+        else { targetCtx.moveTo(x, y); targetCtx.lineTo(x - 5, y + 14); }
+        targetCtx.stroke();
+      }
+    }
+
+    function shelterGardenAnimals(dt, time) {
+      if (!weatherNeedsShelter() || scene !== "garden") return false;
+      for (const bird of birds) {
+        const tree = gardenTrees[bird.nestTree];
+        bird.visible = true; bird.behavior = "sheltering";
+        if (moveWildlifeToward(bird, { x: tree[0], y: tree[1] - 18 }, dt, 185) <= 5) bird.visible = false;
+      }
+      for (const mouse of mice) {
+        if (!mouse.visible) continue;
+        const burrow = mouseBurrows[mouse.burrowIndex];
+        mouse.runningToBurrow = true; mouse.fleeing = true;
+        if (moveWildlifeToward(mouse, burrow, dt, 250) <= 7) { mouse.visible = false; mouse.hiddenUntil = Infinity; }
+      }
+      for (const rabbit of rabbits) {
+        const burrow = rabbitBurrows[rabbit.burrowIndex];
+        rabbit.behavior = "fleeingToBurrow";
+        if (moveWildlifeToward(rabbit, burrow, dt, 205) <= 8) { rabbit.behavior = "sheltered"; rabbit.hiddenUntil = Infinity; }
+      }
+      orangeCat.behavior = "sheltering"; orangeCat.targetX = fertilizerShed.x; orangeCat.targetY = fertilizerShed.y + 20;
+      moveWildlifeToward(orangeCat, { x: orangeCat.targetX, y: orangeCat.targetY }, dt, 115);
+      blackCat.visible = false; blackCat.mode = "nesting";
+      hawk.mode = "perched"; hawk.targetTree = 0; hawk.x = gardenTrees[0][0]; hawk.y = gardenTrees[0][1] - 16;
+      return true;
+    }
+
+    function releaseShelteredAnimals(time) {
+      if (weatherNeedsShelter()) return;
+      for (const bird of birds) { bird.visible = true; bird.behavior = "flying"; bird.actionAt = time + 800 + Math.random() * 1600; }
+      for (const mouse of mice) { mouse.hiddenUntil = 0; mouse.visible = true; mouse.runningToBurrow = false; mouse.fleeing = false; mouse.actionAt = time + 800; }
+      for (const rabbit of rabbits) { rabbit.hiddenUntil = 0; rabbit.behavior = "hopping"; rabbit.actionAt = time + 900; }
+      orangeCat.visible = true; orangeCat.behavior = "wandering"; orangeCat.actionAt = time + 900;
+    }
+
     function drawGardenWorld(time) {
       const targetCtx = sceneCtx;
       targetCtx.fillStyle = "#6f8b51";
@@ -2385,6 +2507,582 @@
       }
     }
 
+    // ---------------------------------------------------------------
+    // Pine forestry
+    // ---------------------------------------------------------------
+    const pineTrees = Array.from({ length: 12 }, (_, index) => ({
+      id: index, x: 140 + Math.random() * 790, y: 135 + Math.random() * 340,
+      scale: .72 + Math.random() * .46, felled: index > 7, logs: index > 7 ? 3 : 0
+    }));
+    const forestFlowers = Array.from({ length: 54 }, () => ({ x: 70 + Math.random() * 950, y: 100 + Math.random() * 470, hue: Math.random() > .5 ? "#e88faa" : "#f2d475" }));
+    const forestMushrooms = Array.from({ length: 24 }, () => ({ x: 75 + Math.random() * 940, y: 105 + Math.random() * 465, scale: .55 + Math.random() * .65 }));
+    const forestLogPile = { x: 900, y: 520, radius: 78 };
+    const forestWheelbarrow = { x: 780, y: 530, radius: 58 };
+    let forestWheelbarrowPushing = false;
+
+    function drawForestryWorld() {
+      sceneCtx.fillStyle = "#496642"; sceneCtx.fillRect(0, 0, 1100, 650);
+      sceneCtx.fillStyle = "#799858"; sceneCtx.fillRect(48, 58, 1004, 545);
+      for (const flower of forestFlowers) { sceneCtx.fillStyle = flower.hue; sceneCtx.beginPath(); sceneCtx.arc(flower.x, flower.y, 3, 0, Math.PI * 2); sceneCtx.arc(flower.x + 4, flower.y - 2, 3, 0, Math.PI * 2); sceneCtx.arc(flower.x - 3, flower.y - 3, 3, 0, Math.PI * 2); sceneCtx.fill(); sceneCtx.fillStyle = "#6a5337"; sceneCtx.beginPath(); sceneCtx.arc(flower.x, flower.y - 1, 1.5, 0, Math.PI * 2); sceneCtx.fill(); }
+      for (const mushroom of forestMushrooms) { sceneCtx.save(); sceneCtx.translate(mushroom.x, mushroom.y); sceneCtx.scale(mushroom.scale, mushroom.scale); sceneCtx.fillStyle = "#eee1c4"; sceneCtx.fillRect(-2, 0, 4, 8); sceneCtx.fillStyle = "#c7624f"; sceneCtx.beginPath(); sceneCtx.arc(0, 0, 7, Math.PI, 0); sceneCtx.fill(); sceneCtx.fillStyle = "#f2d9bb"; sceneCtx.beginPath(); sceneCtx.arc(-2, -3, 1.1, 0, Math.PI * 2); sceneCtx.arc(3, -2, 1.1, 0, Math.PI * 2); sceneCtx.fill(); sceneCtx.restore(); }
+      for (const tree of pineTrees) {
+        sceneCtx.fillStyle = tree.felled ? "#6d4b32" : "#654831";
+        if (tree.felled) { sceneCtx.fillRect(tree.x - 42, tree.y + 22, 84, 13); sceneCtx.fillStyle = "#b98a56"; sceneCtx.beginPath(); sceneCtx.arc(tree.x + 43, tree.y + 28, 7, 0, Math.PI * 2); sceneCtx.fill(); }
+        else { const s = tree.scale; sceneCtx.fillRect(tree.x - 7 * s, tree.y, 14 * s, 64 * s); sceneCtx.fillStyle = "#28573a"; for (const [dy, w] of [[-35, 56], [-12, 76], [13, 94]]) { sceneCtx.beginPath(); sceneCtx.moveTo(tree.x, tree.y + dy * s); sceneCtx.lineTo(tree.x - w * s / 2, tree.y + (dy + 55) * s); sceneCtx.lineTo(tree.x + w * s / 2, tree.y + (dy + 55) * s); sceneCtx.fill(); } }
+      }
+      sceneCtx.fillStyle = "#513a2b"; sceneCtx.fillRect(forestLogPile.x - 70, forestLogPile.y - 24, 140, 48);
+      for (let i = 0; i < 5; i++) { sceneCtx.fillStyle = "#9a6741"; sceneCtx.fillRect(forestLogPile.x - 60 + i * 25, forestLogPile.y - 18 + (i % 2) * 19, 38, 13); }
+      sceneCtx.fillStyle = "#3b3e32"; sceneCtx.fillRect(forestWheelbarrow.x - 42, forestWheelbarrow.y - 12, 72, 25); sceneCtx.fillStyle = "#1d2520"; sceneCtx.beginPath(); sceneCtx.arc(forestWheelbarrow.x + 37, forestWheelbarrow.y + 17, 13, 0, Math.PI * 2); sceneCtx.fill();
+      sceneCtx.fillStyle = "#f4e4c3"; sceneCtx.font = "bold 11px system-ui"; sceneCtx.textAlign = "center"; sceneCtx.fillText(`WOOD WHEELBARROW · ${forestWheelbarrowLogs} LOGS`, forestWheelbarrow.x, forestWheelbarrow.y + 48); sceneCtx.font = "bold 8px system-ui"; sceneCtx.fillText(forestWheelbarrowPushing ? "PUSHING · E TO PARK" : "E TO PUSH", forestWheelbarrow.x, forestWheelbarrow.y + 61); sceneCtx.font = "bold 11px system-ui"; sceneCtx.fillText("PINE FORESTRY", 550, 92); sceneCtx.fillText("YARD EXIT", forestExit.x, forestExit.y - 32);
+      drawScenePerson(); drawScenePrompt();
+    }
+
+    // ---------------------------------------------------------------
+    // Sheep paddock
+    // ---------------------------------------------------------------
+    const paddockGate = { x: 570, y: 565, radius: 50 };
+    const paddockExit = { x: 95, y: 575, radius: 56 };
+    let paddockGateOpen = false;
+    let paddockLastUpdate = 0;
+    const shearingShed = { x: 710, y: 82, width: 145, height: 94, radius: 78 };
+    const sheepDog = { x: 615, y: 320, angle: 0, herding: false, tailPhase: 0 };
+    let heldSheep = null;
+    const paddockObstacles = [
+      { type: "rect", name: "shelter", x: 880, y: 70, width: 170, height: 100 },
+      { type: "rect", name: "trough", x: 300, y: 105, width: 100, height: 28 },
+      { type: "circle", name: "tree", x: 200, y: 260, radius: 16 },
+      { type: "circle", name: "tree", x: 850, y: 420, radius: 16 },
+      { type: "circle", name: "bale", x: 620, y: 490, radius: 22 },
+      { type: "circle", name: "bale", x: 670, y: 490, radius: 22 },
+      { type: "circle", name: "bale", x: 645, y: 450, radius: 22 },
+      { type: "rect", name: "shearing shed", x: shearingShed.x, y: shearingShed.y, width: shearingShed.width, height: shearingShed.height }
+    ];
+    const paddockSheepStarts = [
+      [170, 150], [255, 335], [360, 215], [470, 160], [520, 310],
+      [610, 200], [705, 275], [790, 170], [780, 350], [960, 300],
+      [985, 445], [500, 440], [330, 490], [250, 545], [800, 530]
+    ];
+    const paddockSheep = paddockSheepStarts.map(([x, y], index) => ({
+      id: index,
+      x,
+      y,
+      targetX: x,
+      targetY: y,
+      facing: index % 2 ? 1 : -1,
+      size: .92 + (index % 4) * .06,
+      stepPhase: index * 1.3,
+      behavior: "grazing",
+      actionAt: 0,
+      baaUntil: 0,
+      woolColor: ["#f2ecda", "#ebe4cf", "#f7f3e6"][index % 3],
+      faceColor: index % 3 === 2 ? "#d8c7ac" : index % 3 === 1 ? "#4a423b" : "#3a332e",
+      lightFace: index % 3 === 2,
+      shearedDay: 0, inPen: false, carried: false
+    }));
+    const paddockTufts = Array.from({ length: 150 }, (_, index) => ({
+      x: 34 + (index * 7919) % 1030,
+      y: 50 + (index * 6271) % 555
+    }));
+
+    function resetPaddockSheep() {
+      const now = performance.now();
+      paddockGateOpen = false;
+      paddockSheep.forEach((sheep, index) => {
+        const [x, y] = paddockSheepStarts[index];
+        Object.assign(sheep, {
+          x, y, targetX: x, targetY: y,
+          facing: index % 2 ? 1 : -1,
+          stepPhase: index * 1.3,
+          behavior: "grazing",
+          actionAt: now + 1000 + index * 600,
+          baaUntil: 0, inPen: false, carried: false
+        });
+      });
+    }
+
+    // clearance is measured from the edge of each obstacle
+    function paddockBlocked(x, y, clearance = 20) {
+      if (x < 42 || x > sceneCanvas.width - 42 || y < 62 || y > sceneCanvas.height - 42) return true;
+      return paddockObstacles.some((item) => {
+        if (item.type === "circle") return Math.hypot(x - item.x, y - item.y) < item.radius + clearance;
+        const nearestX = Math.max(item.x, Math.min(x, item.x + item.width));
+        const nearestY = Math.max(item.y, Math.min(y, item.y + item.height));
+        return Math.hypot(x - nearestX, y - nearestY) < clearance;
+      });
+    }
+
+    function randomPaddockPoint() {
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const point = { x: 70 + Math.random() * 960, y: 85 + Math.random() * 495 };
+        if (!paddockBlocked(point.x, point.y, 26)) return point;
+      }
+      return { x: 150, y: 300 };
+    }
+
+    function updatePaddockSheep(dt, time) {
+      if (scene !== "paddock" || isNight) {
+        paddockLastUpdate = 0;
+        return;
+      }
+      if (time - paddockLastUpdate > 500) {
+        // just arrived: spread out when the sheep start moving
+        for (const sheep of paddockSheep) sheep.actionAt = time + Math.random() * 5000;
+      }
+      paddockLastUpdate = time;
+      const running = keys.has("/");
+      for (const sheep of paddockSheep) {
+        if (sheep.carried || sheep.inPen) continue;
+        if (sheepDog.herding) {
+          sheep.behavior = "herding";
+          sheep.targetX = shearingShed.x + 35 + (sheep.id % 5) * 19;
+          sheep.targetY = shearingShed.y + 62 + Math.floor(sheep.id / 5) * 14;
+          sheep.actionAt = time + 5000;
+        }
+        const personDistance = Math.hypot(person.x - sheep.x, person.y - sheep.y);
+        const startled = personDistance < 38 || (running && personDistance < 110);
+        if (startled && sheep.behavior !== "fleeing" && !sheepDog.herding) {
+          const angle = Math.atan2(sheep.y - person.y, sheep.x - person.x);
+          sheep.behavior = "fleeing";
+          sheep.fleeFast = running;
+          sheep.targetX = Math.max(60, Math.min(1040, sheep.x + Math.cos(angle) * 130));
+          sheep.targetY = Math.max(80, Math.min(590, sheep.y + Math.sin(angle) * 130));
+          sheep.actionAt = time + 1800;
+          if (time > sheep.baaUntil + 2500) sheep.baaUntil = time + 1300;
+        } else if (time >= sheep.actionAt) {
+          if (sheep.behavior === "grazing") {
+            const point = randomPaddockPoint();
+            sheep.behavior = "walking";
+            sheep.targetX = point.x;
+            sheep.targetY = point.y;
+            sheep.actionAt = time + 7000;
+          } else {
+            sheep.behavior = "grazing";
+            sheep.actionAt = time + 2500 + Math.random() * 5500;
+          }
+        }
+        if (sheep.behavior !== "grazing") {
+          const dx = sheep.targetX - sheep.x;
+          const dy = sheep.targetY - sheep.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance > 3) {
+            const pace = sheep.behavior === "fleeing" ? (sheep.fleeFast ? 74 : 36) : sheep.behavior === "herding" ? 62 : 20;
+            const step = Math.min(distance, pace * dt);
+            const nextX = sheep.x + dx / distance * step;
+            const nextY = sheep.y + dy / distance * step;
+            if (sheep.behavior === "herding" || !paddockBlocked(nextX, nextY, 18)) {
+              sheep.x = nextX;
+              sheep.y = nextY;
+              if (Math.abs(dx) > 1) sheep.facing = Math.sign(dx);
+              sheep.stepPhase += dt * (sheep.behavior === "fleeing" ? 11 : 6);
+            } else {
+              sheep.behavior = "grazing";
+              sheep.actionAt = time + 800 + Math.random() * 1500;
+            }
+          } else {
+            if (sheep.behavior === "herding") { sheep.inPen = true; sheep.behavior = "penned"; sheep.x = sheep.targetX; sheep.y = sheep.targetY; }
+            else { sheep.behavior = "grazing"; sheep.actionAt = time + 2500 + Math.random() * 5500; }
+          }
+        }
+        if (Math.random() < dt * .012 && time > sheep.baaUntil + 4000) sheep.baaUntil = time + 1500;
+      }
+      if (sheepDog.herding) {
+        const straggler = paddockSheep.filter((sheep) => !sheep.inPen && !sheep.carried).sort((a, b) => Math.hypot(a.x - shearingShed.x, a.y - shearingShed.y) - Math.hypot(b.x - shearingShed.x, b.y - shearingShed.y)).pop();
+        if (!straggler) { sheepDog.herding = false; return; }
+        sheepDog.x += (straggler.x - sheepDog.x) * dt * .7; sheepDog.y += (straggler.y - sheepDog.y) * dt * .7;
+      }
+      // keep the flock from stacking on top of each other
+      for (let i = 0; i < paddockSheep.length; i++) {
+        for (let j = i + 1; j < paddockSheep.length; j++) {
+          const a = paddockSheep[i];
+          const b = paddockSheep[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance > 0 && distance < 32) {
+            const push = (32 - distance) * .12;
+            const ux = dx / distance;
+            const uy = dy / distance;
+            if (!paddockBlocked(a.x - ux * push, a.y - uy * push, 18)) { a.x -= ux * push; a.y -= uy * push; }
+            if (!paddockBlocked(b.x + ux * push, b.y + uy * push, 18)) { b.x += ux * push; b.y += uy * push; }
+          }
+        }
+      }
+    }
+
+    function commandSheepDog() {
+      if (scene !== "paddock") { showSceneNotice("Go to the sheep paddock to call the sheep dog."); return; }
+      sheepDog.herding = !sheepDog.herding;
+      if (sheepDog.herding) showSceneNotice("The sheep dog is herding the flock to the shearing shed.");
+      else showSceneNotice("The sheep dog is back on watch.");
+    }
+
+    function drawSheep(targetCtx, sheep, time) {
+      const asleep = isNight;
+      const grazing = !asleep && sheep.behavior === "grazing";
+      const moving = !asleep && !grazing;
+      const stride = moving ? Math.sin(sheep.stepPhase) : 0;
+      const bob = moving ? -Math.abs(stride) * 1.5 : 0;
+      const bodyDrop = asleep ? 7 : 0;
+      targetCtx.save();
+      targetCtx.translate(sheep.x, sheep.y);
+      targetCtx.scale(sheep.facing * sheep.size, sheep.size);
+
+      targetCtx.fillStyle = "#00000028";
+      targetCtx.beginPath();
+      targetCtx.ellipse(0, 17, 27, 7, 0, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      if (!asleep) {
+        targetCtx.strokeStyle = "#38302b";
+        targetCtx.lineWidth = 4;
+        targetCtx.lineCap = "round";
+        [[-13, 1], [-6, -1], [9, -1], [16, 1]].forEach(([legX, direction]) => {
+          targetCtx.beginPath();
+          targetCtx.moveTo(legX, 8);
+          targetCtx.lineTo(legX + direction * stride * 4, 18);
+          targetCtx.stroke();
+        });
+      }
+
+      const blobs = [[-14, -3, 11], [-4, -9, 13], [8, -8, 12], [15, -2, 10], [0, 2, 14], [-10, 5, 10], [9, 5, 10]];
+      targetCtx.fillStyle = "#c9c1ab";
+      for (const [blobX, blobY, radius] of blobs) {
+        targetCtx.beginPath();
+        targetCtx.arc(blobX, blobY + 2 + bodyDrop + bob, radius, 0, Math.PI * 2);
+        targetCtx.fill();
+      }
+      targetCtx.fillStyle = sheep.woolColor;
+      for (const [blobX, blobY, radius] of blobs) {
+        targetCtx.beginPath();
+        targetCtx.arc(blobX, blobY + bodyDrop + bob, radius - 1, 0, Math.PI * 2);
+        targetCtx.fill();
+      }
+      targetCtx.fillStyle = "#ffffff66";
+      targetCtx.beginPath();
+      targetCtx.arc(-4, -13 + bodyDrop + bob, 5, 0, Math.PI * 2);
+      targetCtx.arc(8, -12 + bodyDrop + bob, 4, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.fillStyle = sheep.woolColor;
+      targetCtx.beginPath();
+      targetCtx.arc(-23, -4 + bodyDrop + bob, 5, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      const headX = 27;
+      const headY = asleep ? 11 : grazing ? 11 + Math.sin(time / 260 + sheep.id) * 1.2 : -3 + bob;
+      targetCtx.strokeStyle = sheep.faceColor;
+      targetCtx.lineWidth = 7;
+      targetCtx.lineCap = "round";
+      targetCtx.beginPath();
+      targetCtx.moveTo(14, -2 + bodyDrop + bob);
+      targetCtx.lineTo(headX - 3, headY);
+      targetCtx.stroke();
+      targetCtx.fillStyle = sheep.faceColor;
+      targetCtx.beginPath();
+      targetCtx.ellipse(headX, headY, 8, 6.5, 0, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.beginPath();
+      targetCtx.ellipse(headX - 6, headY - 5, 5, 2.4, -.6, 0, Math.PI * 2);
+      targetCtx.ellipse(headX - 9, headY - 2, 5, 2.2, .2, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.fillStyle = sheep.woolColor;
+      targetCtx.beginPath();
+      targetCtx.arc(headX - 3, headY - 6, 5, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.fillStyle = sheep.lightFace ? "#c98f86" : "#1f1b18";
+      targetCtx.beginPath();
+      targetCtx.ellipse(headX + 7, headY + 1.5, 2.2, 1.7, 0, 0, Math.PI * 2);
+      targetCtx.fill();
+      if (asleep) {
+        targetCtx.strokeStyle = sheep.lightFace ? "#2b2622" : "#efe9d8";
+        targetCtx.lineWidth = 1.2;
+        targetCtx.beginPath();
+        targetCtx.moveTo(headX + 1, headY - 1.5);
+        targetCtx.lineTo(headX + 5, headY - 1.5);
+        targetCtx.stroke();
+      } else {
+        targetCtx.fillStyle = sheep.lightFace ? "#2b2622" : "#efe9d8";
+        targetCtx.beginPath();
+        targetCtx.arc(headX + 2.5, headY - 1.5, 1.3, 0, Math.PI * 2);
+        targetCtx.fill();
+      }
+      if (grazing) {
+        targetCtx.strokeStyle = "#5f8f3f";
+        targetCtx.lineWidth = 1.6;
+        targetCtx.beginPath();
+        targetCtx.moveTo(headX + 6, headY + 5);
+        targetCtx.lineTo(headX + 9, headY + 1);
+        targetCtx.moveTo(headX + 8, headY + 5);
+        targetCtx.lineTo(headX + 12, headY + 2);
+        targetCtx.stroke();
+      }
+      targetCtx.restore();
+
+      if (asleep) {
+        targetCtx.save();
+        targetCtx.fillStyle = "#f3f5e9aa";
+        targetCtx.font = "bold 11px system-ui";
+        targetCtx.textAlign = "center";
+        targetCtx.fillText("z", sheep.x + sheep.facing * 22, sheep.y - 24 - ((time / 600 + sheep.id) % 1) * 8);
+        targetCtx.restore();
+      } else if (time < sheep.baaUntil) {
+        targetCtx.save();
+        targetCtx.font = "bold 10px system-ui";
+        const width = targetCtx.measureText("Baa!").width + 12;
+        targetCtx.fillStyle = "#fffbe8ee";
+        targetCtx.beginPath();
+        targetCtx.roundRect(sheep.x - width / 2, sheep.y - 50, width, 16, 6);
+        targetCtx.fill();
+        targetCtx.fillStyle = "#3b3430";
+        targetCtx.textAlign = "center";
+        targetCtx.fillText("Baa!", sheep.x, sheep.y - 38);
+        targetCtx.restore();
+      }
+    }
+
+    function drawPaddockWorld(time) {
+      const targetCtx = sceneCtx;
+      const width = sceneCanvas.width;
+      const height = sceneCanvas.height;
+      targetCtx.fillStyle = "#6f9552";
+      targetCtx.fillRect(0, 0, width, height);
+      targetCtx.fillStyle = "#88ac62";
+      targetCtx.fillRect(18, 30, width - 36, height - 52);
+
+      targetCtx.strokeStyle = "#6f9650";
+      targetCtx.lineWidth = 2;
+      targetCtx.lineCap = "round";
+      targetCtx.beginPath();
+      for (const tuft of paddockTufts) {
+        targetCtx.moveTo(tuft.x, tuft.y);
+        targetCtx.lineTo(tuft.x - 2, tuft.y - 6);
+        targetCtx.moveTo(tuft.x, tuft.y);
+        targetCtx.lineTo(tuft.x + 2, tuft.y - 7);
+      }
+      targetCtx.stroke();
+
+      targetCtx.strokeStyle = "#917b56";
+      targetCtx.lineWidth = 32;
+      targetCtx.lineJoin = "round";
+      targetCtx.beginPath();
+      targetCtx.moveTo(paddockExit.x, paddockExit.y);
+      targetCtx.lineTo(150, 555);
+      targetCtx.lineTo(470, 380);
+      targetCtx.lineTo(860, 180);
+      targetCtx.stroke();
+      targetCtx.strokeStyle = "#d4c393";
+      targetCtx.lineWidth = 23;
+      targetCtx.stroke();
+
+      for (let x = 26; x < 1075; x += 38) {
+        if (x > paddockExit.x - 42 && x < paddockExit.x + 42) continue;
+        targetCtx.fillStyle = "#674c35";
+        targetCtx.fillRect(x, 35, 5, 23);
+        targetCtx.fillRect(x, 604, 5, 22);
+      }
+      for (let y = 60; y < 604; y += 38) {
+        targetCtx.fillStyle = "#674c35";
+        targetCtx.fillRect(24, y, 5, 22);
+        targetCtx.fillRect(1071, y, 5, 22);
+      }
+      targetCtx.strokeStyle = "#6b533a";
+      targetCtx.lineWidth = 3;
+      targetCtx.beginPath();
+      targetCtx.moveTo(26, 42);
+      targetCtx.lineTo(1074, 42);
+      targetCtx.moveTo(26, 53);
+      targetCtx.lineTo(1074, 53);
+      targetCtx.moveTo(26, 615);
+      targetCtx.lineTo(1074, 615);
+      targetCtx.moveTo(27, 42);
+      targetCtx.lineTo(27, 615);
+      targetCtx.moveTo(1073, 42);
+      targetCtx.lineTo(1073, 615);
+      targetCtx.stroke();
+
+      targetCtx.fillStyle = "#6b5035";
+      targetCtx.fillRect(paddockExit.x - 27, paddockExit.y - 28, 54, 6);
+      targetCtx.fillRect(paddockExit.x - 27, paddockExit.y + 19, 54, 6);
+      targetCtx.fillStyle = "#9c7047";
+      targetCtx.fillRect(paddockGateOpen ? paddockExit.x - 37 : paddockExit.x - 27, paddockExit.y - 28, 5, 50);
+      targetCtx.fillStyle = "#eee2bf";
+      targetCtx.font = "bold 10px system-ui";
+      targetCtx.textAlign = "center";
+      targetCtx.fillText("YARD GATE", paddockExit.x, paddockExit.y - 37);
+
+      // water trough
+      const trough = paddockObstacles[1];
+      targetCtx.fillStyle = "#0000002a";
+      targetCtx.beginPath();
+      targetCtx.roundRect(trough.x + 4, trough.y + 8, trough.width, trough.height, 6);
+      targetCtx.fill();
+      targetCtx.fillStyle = "#7a5a3a";
+      targetCtx.beginPath();
+      targetCtx.roundRect(trough.x, trough.y, trough.width, trough.height, 6);
+      targetCtx.fill();
+      targetCtx.fillStyle = "#6fa8c4";
+      targetCtx.beginPath();
+      targetCtx.roundRect(trough.x + 5, trough.y + 5, trough.width - 10, trough.height - 10, 4);
+      targetCtx.fill();
+      targetCtx.strokeStyle = "#ffffff66";
+      targetCtx.lineWidth = 1.5;
+      targetCtx.beginPath();
+      targetCtx.moveTo(trough.x + 14, trough.y + 11);
+      targetCtx.lineTo(trough.x + 44, trough.y + 11);
+      targetCtx.stroke();
+      targetCtx.fillStyle = "#eee2bf";
+      targetCtx.font = "bold 9px system-ui";
+      targetCtx.fillText("WATER", trough.x + trough.width / 2, trough.y - 7);
+
+      // hay bales
+      for (const bale of paddockObstacles.filter((item) => item.name === "bale")) {
+        targetCtx.fillStyle = "#0000002a";
+        targetCtx.beginPath();
+        targetCtx.ellipse(bale.x + 3, bale.y + bale.radius - 2, bale.radius, 7, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.fillStyle = "#d3b45f";
+        targetCtx.beginPath();
+        targetCtx.arc(bale.x, bale.y, bale.radius, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.strokeStyle = "#a8863d";
+        targetCtx.lineWidth = 2;
+        targetCtx.beginPath();
+        targetCtx.arc(bale.x, bale.y, bale.radius - 1, 0, Math.PI * 2);
+        targetCtx.moveTo(bale.x + bale.radius * .6, bale.y);
+        targetCtx.arc(bale.x, bale.y, bale.radius * .6, 0, Math.PI * 2);
+        targetCtx.moveTo(bale.x + bale.radius * .25, bale.y);
+        targetCtx.arc(bale.x, bale.y, bale.radius * .25, 0, Math.PI * 2);
+        targetCtx.stroke();
+      }
+      targetCtx.fillStyle = "#eee2bf";
+      targetCtx.font = "bold 9px system-ui";
+      targetCtx.fillText("HAY", 645, 420);
+
+      // shelter
+      const shelter = paddockObstacles[0];
+      targetCtx.fillStyle = "#0000002a";
+      targetCtx.fillRect(shelter.x + 8, shelter.y + shelter.height - 4, shelter.width, 14);
+      targetCtx.fillStyle = "#6d5238";
+      targetCtx.fillRect(shelter.x, shelter.y, shelter.width, shelter.height);
+      targetCtx.fillStyle = "#c9a95f";
+      targetCtx.fillRect(shelter.x + 10, shelter.y + 54, shelter.width - 20, 38);
+      targetCtx.strokeStyle = "#a8863d";
+      targetCtx.lineWidth = 2;
+      targetCtx.beginPath();
+      for (let strawX = shelter.x + 20; strawX < shelter.x + shelter.width - 14; strawX += 18) {
+        targetCtx.moveTo(strawX, shelter.y + 60);
+        targetCtx.lineTo(strawX + 8, shelter.y + 86);
+      }
+      targetCtx.stroke();
+      targetCtx.fillStyle = "#4d3a28";
+      targetCtx.fillRect(shelter.x + 4, shelter.y + 44, 7, shelter.height - 44);
+      targetCtx.fillRect(shelter.x + shelter.width - 11, shelter.y + 44, 7, shelter.height - 44);
+      targetCtx.fillStyle = "#8a4a3a";
+      targetCtx.beginPath();
+      targetCtx.moveTo(shelter.x - 12, shelter.y + 46);
+      targetCtx.lineTo(shelter.x + 14, shelter.y - 4);
+      targetCtx.lineTo(shelter.x + shelter.width - 14, shelter.y - 4);
+      targetCtx.lineTo(shelter.x + shelter.width + 12, shelter.y + 46);
+      targetCtx.closePath();
+      targetCtx.fill();
+      targetCtx.strokeStyle = "#6e382c";
+      targetCtx.lineWidth = 2;
+      targetCtx.beginPath();
+      for (let ridge = 1; ridge < 5; ridge++) {
+        const ridgeX = shelter.x + ridge * shelter.width / 5;
+        targetCtx.moveTo(ridgeX, shelter.y - 3);
+        targetCtx.lineTo(ridgeX + (ridge - 2.5) * 4, shelter.y + 45);
+      }
+      targetCtx.stroke();
+      targetCtx.fillStyle = "#eee2bf";
+      targetCtx.font = "bold 9px system-ui";
+      targetCtx.fillText("SHELTER", shelter.x + shelter.width / 2, shelter.y + shelter.height + 16);
+
+      // shade trees
+      for (const tree of paddockObstacles.filter((item) => item.name === "tree")) {
+        targetCtx.fillStyle = "#00000024";
+        targetCtx.beginPath();
+        targetCtx.ellipse(tree.x + 3, tree.y + 21, 33, 9, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.fillStyle = "#735036";
+        targetCtx.fillRect(tree.x - 6, tree.y - 11, 12, 35);
+        targetCtx.fillStyle = "#916747";
+        targetCtx.fillRect(tree.x - 3, tree.y - 9, 3, 30);
+        targetCtx.fillStyle = "#4f7d45";
+        targetCtx.beginPath();
+        targetCtx.arc(tree.x, tree.y - 24, 39, 0, Math.PI * 2);
+        targetCtx.moveTo(tree.x - 22 + 27, tree.y - 11);
+        targetCtx.arc(tree.x - 22, tree.y - 11, 27, 0, Math.PI * 2);
+        targetCtx.moveTo(tree.x + 22 + 28, tree.y - 10);
+        targetCtx.arc(tree.x + 22, tree.y - 10, 28, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.fillStyle = "#6e9c57";
+        targetCtx.beginPath();
+        targetCtx.arc(tree.x - 10, tree.y - 32, 18, 0, Math.PI * 2);
+        targetCtx.fill();
+      }
+
+      // paddock sign
+      targetCtx.fillStyle = "#695038";
+      targetCtx.beginPath();
+      targetCtx.roundRect(455, 66, 190, 22, 5);
+      targetCtx.fill();
+      targetCtx.fillStyle = "#e4d3a9";
+      targetCtx.font = "bold 10px system-ui";
+      targetCtx.textAlign = "center";
+      targetCtx.fillText(`SHEEP PADDOCK · ${paddockSheep.length} SHEEP`, 550, 81);
+
+      targetCtx.fillStyle = "#754e34"; targetCtx.fillRect(shearingShed.x, shearingShed.y, shearingShed.width, shearingShed.height);
+      targetCtx.fillStyle = "#a8744d"; targetCtx.beginPath(); targetCtx.moveTo(shearingShed.x - 12, shearingShed.y); targetCtx.lineTo(shearingShed.x + 70, shearingShed.y - 42); targetCtx.lineTo(shearingShed.x + 157, shearingShed.y); targetCtx.fill();
+      targetCtx.fillStyle = "#2f2924"; targetCtx.fillRect(shearingShed.x + 53, shearingShed.y + 40, 38, 54);
+      targetCtx.fillStyle = "#f4e4c3"; targetCtx.font = "bold 9px system-ui"; targetCtx.fillText("SHEARING SHED", shearingShed.x + 72, shearingShed.y - 10);
+      targetCtx.save(); targetCtx.translate(sheepDog.x, sheepDog.y); targetCtx.fillStyle = "#473629"; targetCtx.beginPath(); targetCtx.ellipse(0, 0, 17, 9, 0, 0, Math.PI * 2); targetCtx.arc(14, -5, 7, 0, Math.PI * 2); targetCtx.fill(); targetCtx.restore();
+      targetCtx.fillStyle = "#30413c"; targetCtx.fillRect(quad.x - 31, quad.y - 16, 62, 25); targetCtx.fillStyle = "#1e2622"; for (const x of [-24, 24]) { targetCtx.beginPath(); targetCtx.arc(quad.x + x, quad.y + 15, 10, 0, Math.PI * 2); targetCtx.fill(); } targetCtx.fillStyle = "#d6c18b"; targetCtx.font = "bold 8px system-ui"; targetCtx.fillText("QUAD", quad.x, quad.y - 27);
+
+      for (const sheep of [...paddockSheep].sort((a, b) => a.y - b.y)) drawSheep(targetCtx, sheep, time);
+      drawSceneVehicles();
+      drawScenePerson();
+      drawDroppedBasket(targetCtx, "paddock");
+      drawScenePrompt();
+    }
+
+    function drawPaddockGate() {
+      ctx.fillStyle = "#735638";
+      ctx.beginPath();
+      ctx.ellipse(paddockGate.x, paddockGate.y + 21, 64, 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#806044";
+      ctx.fillRect(paddockGate.x - 34, paddockGate.y - 24, 9, 60);
+      ctx.fillRect(paddockGate.x + 25, paddockGate.y - 24, 9, 60);
+      ctx.fillStyle = "#b28755";
+      ctx.fillRect(paddockGate.x - 29, paddockGate.y - 19, 58, 5);
+      ctx.fillRect(paddockGate.x - 29, paddockGate.y + 15, 58, 5);
+      if (paddockGateOpen) {
+        ctx.save();
+        ctx.translate(paddockGate.x - 29, paddockGate.y - 19);
+        ctx.rotate(-.8);
+        ctx.fillRect(0, 0, 58, 5);
+        ctx.fillRect(0, 34, 58, 5);
+        ctx.restore();
+      } else {
+        for (let x = paddockGate.x - 23; x <= paddockGate.x + 20; x += 11) {
+          ctx.fillRect(x, paddockGate.y - 19, 4, 39);
+        }
+      }
+      ctx.strokeStyle = "#587446";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(paddockGate.x - 39, paddockGate.y - 25);
+      ctx.quadraticCurveTo(paddockGate.x, paddockGate.y - 57, paddockGate.x + 39, paddockGate.y - 25);
+      ctx.stroke();
+      ctx.fillStyle = "#695038";
+      roundedRect(paddockGate.x - 43, paddockGate.y - 51, 86, 20, 4);
+      ctx.fill();
+      ctx.fillStyle = "#e4d3a9";
+      ctx.font = "bold 9px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillText("SHEEP", paddockGate.x, paddockGate.y - 37);
+    }
+
     function drawHouseSpiders(targetCtx) {
       for (const spider of houseSpiders) {
         if (!spider.visible) continue;
@@ -2763,6 +3461,24 @@
       targetCtx.fillText("BEDROOM", 780, 112);
       targetCtx.fillText("KITCHEN", 780, 355);
 
+      // A working-looking fireplace gives the lounge a warm focal point.
+      targetCtx.fillStyle = "#76513b";
+      targetCtx.fillRect(382, 120, 88, 116);
+      targetCtx.fillStyle = "#b77a50";
+      targetCtx.fillRect(390, 128, 72, 100);
+      targetCtx.fillStyle = "#402d25";
+      targetCtx.beginPath(); targetCtx.roundRect(400, 163, 52, 56, 26); targetCtx.fill();
+      targetCtx.fillStyle = "#f2a34f";
+      targetCtx.beginPath(); targetCtx.arc(426, 201, 12, Math.PI, 0); targetCtx.arc(438, 201, 10, Math.PI, 0); targetCtx.fill();
+      targetCtx.fillStyle = "#ffe08b";
+      targetCtx.beginPath(); targetCtx.arc(432, 204, 6, Math.PI, 0); targetCtx.fill();
+      targetCtx.fillStyle = "#e6cf9d";
+      targetCtx.fillRect(374, 118, 104, 10);
+      targetCtx.fillStyle = "#f4e4c3"; targetCtx.font = "bold 8px system-ui"; targetCtx.fillText("FIREPLACE", 426, 246);
+      targetCtx.fillStyle = "#5f432e"; targetCtx.fillRect(fireplaceWoodBin.x - 28, fireplaceWoodBin.y - 16, 56, 32);
+      for (let log = 0; log < Math.min(woodBinLogs, 6); log++) { targetCtx.fillStyle = "#a56d43"; targetCtx.fillRect(fireplaceWoodBin.x - 22 + (log % 3) * 15, fireplaceWoodBin.y - 11 + Math.floor(log / 3) * 12, 13, 8); }
+      targetCtx.fillStyle = "#f4e4c3"; targetCtx.font = "bold 8px system-ui"; targetCtx.fillText(`WOOD BIN · ${woodBinLogs}`, fireplaceWoodBin.x, fireplaceWoodBin.y + 29);
+
       targetCtx.fillStyle = "#9c6f5c";
       targetCtx.beginPath();
       targetCtx.roundRect(120, 230, 230, 85, 18);
@@ -2879,6 +3595,20 @@
         targetCtx.quadraticCurveTo(747, 171, 778, 182);
         targetCtx.stroke();
       }
+      // Bedroom details: rug, bedside lamp and a small wardrobe.
+      targetCtx.fillStyle = "#a17d92";
+      targetCtx.beginPath(); targetCtx.roundRect(596, 250, 180, 34, 12); targetCtx.fill();
+      targetCtx.fillStyle = "#835e46";
+      targetCtx.fillRect(822, 145, 42, 88);
+      targetCtx.fillStyle = "#b89462";
+      targetCtx.fillRect(827, 150, 32, 76);
+      targetCtx.fillStyle = "#624630";
+      targetCtx.fillRect(842, 154, 3, 67);
+      targetCtx.fillStyle = "#f6d98b";
+      targetCtx.fillRect(590, 170, 28, 7);
+      targetCtx.fillStyle = "#d4b87a";
+      targetCtx.beginPath(); targetCtx.arc(604, 160, 10, 0, Math.PI * 2); targetCtx.fill();
+      targetCtx.fillStyle = "#f4e4c3"; targetCtx.font = "bold 8px system-ui"; targetCtx.fillText("WARDROBE", 843, 244);
       targetCtx.fillStyle = "#765e48";
       targetCtx.fillRect(886, 135, 92, 112);
       targetCtx.fillStyle = "#d7c391";
@@ -3939,6 +4669,8 @@
       if (scene === "garden") drawGardenWorld(time);
       else if (scene === "tunnel") drawTunnelWorld(time);
       else if (scene === "orchard") drawOrchardWorld(time);
+      else if (scene === "forestry") drawForestryWorld(time);
+      else if (scene === "paddock") drawPaddockWorld(time);
       else if (scene === "house") drawHouseWorld();
       else if (scene === "garage") drawGarageWorld();
       else if (scene === "driveway") drawDrivewayWorld(time);
@@ -4046,6 +4778,9 @@
       drawWell();
       drawGardenGate();
       drawOrchardGate();
+      ctx.fillStyle = "#735638"; ctx.fillRect(forestGate.x - 30, forestGate.y - 21, 60, 42);
+      ctx.fillStyle = "#e4d3a9"; ctx.font = "bold 9px system-ui"; ctx.textAlign = "center"; ctx.fillText("FORESTRY", forestGate.x, forestGate.y - 32);
+      drawPaddockGate();
       if (mowerScene === "yard") {
         if (!carryingCatcher) drawCatcher();
         drawMower();
@@ -4411,6 +5146,11 @@
       for (let shelf = 0; shelf < 3; shelf++) {
         sceneCtx.fillRect(265, 184 + shelf * 13, 170, 4);
       }
+      sceneCtx.fillStyle = "#704b31"; sceneCtx.fillRect(267, 191, 78, 23);
+      sceneCtx.fillStyle = "#d8bb80"; sceneCtx.font = "bold 8px system-ui"; sceneCtx.textAlign = "center"; sceneCtx.fillText(`WOOD BIN · ${woodBinLogs}`, 306, 207);
+      sceneCtx.fillStyle = "#4b3b2d"; sceneCtx.fillRect(360, 184, 70, 32);
+      sceneCtx.fillStyle = "#d6d0b6"; sceneCtx.fillRect(382, 178, 4, 41); sceneCtx.fillRect(403, 178, 4, 41);
+      sceneCtx.fillStyle = "#f0e2c2"; sceneCtx.fillText("AXE / SAW", 395, 231);
       sceneCtx.fillStyle = "#f0e2c2";
       sceneCtx.font = "bold 13px system-ui";
       sceneCtx.textAlign = "center";
@@ -4555,7 +5295,7 @@
         ? ["ROOMIER CATCHER", "BIG MOWER KIT"]
         : activeShop?.category === "garden"
           ? ["FERTILIZER SACK"]
-          : ["ROOMIER CATCHER", "BIG MOWER KIT", "FERTILIZER SACK"];
+          : ["ROOMIER CATCHER", "BIG MOWER KIT", "FERTILIZER SACK", "TEA REFILL", "COFFEE REFILL"];
       displayedItems.forEach((item, index) => {
         sceneCtx.fillText(item, 550, 320 + index * 25);
       });
@@ -5083,7 +5823,8 @@
       if (x < mowerRadius + 10 || x > canvas.width - mowerRadius - 10 ||
           y < mowerRadius + 10 || y > canvas.height - mowerRadius - 10) return true;
       if ((!gardenGateOpen && distanceBetween({ x, y }, gardenGate) < 24) ||
-          (!orchardGateOpen && distanceBetween({ x, y }, orchardGate) < 24)) return true;
+          (!orchardGateOpen && distanceBetween({ x, y }, orchardGate) < 24) ||
+          (!paddockGateOpen && distanceBetween({ x, y }, paddockGate) < 24)) return true;
       return obstacles.some((obstacle) => {
         if (obstacle.type === "circle" || obstacle.type === "flowerbed") return false;
         const nearestX = Math.max(obstacle.x, Math.min(x, obstacle.x + obstacle.width));
@@ -5196,10 +5937,16 @@
       buyMowerButton.disabled = mowerUpgradeOwned || coins < 20;
       buyFertilizerButton.textContent = "Buy · 20 coins";
       buyFertilizerButton.disabled = coins < 20;
+      buyCoffeeButton.textContent = `Buy · ${COFFEE_PRICE} coins`;
+      buyCoffeeButton.disabled = coins < COFFEE_PRICE;
+      buyTeaButton.textContent = `Buy · ${TEA_PRICE} coins`;
+      buyTeaButton.disabled = coins < TEA_PRICE;
+      teaStockEl.textContent = `${teaBags} tea bag${teaBags === 1 ? "" : "s"} left.`;
+      coffeeStockEl.textContent = `${coffeeServings} serving${coffeeServings === 1 ? "" : "s"} left.`;
     }
 
     function buyShopItem(item) {
-      const price = item === "catcher" ? 10 : 20;
+      const price = item === "catcher" ? 10 : item === "coffee" ? COFFEE_PRICE : item === "tea" ? TEA_PRICE : 20;
       if (coins < price) return;
       if (item === "catcher" && catcherUpgradeOwned) return;
       if (item === "mower" && mowerUpgradeOwned) return;
@@ -5213,6 +5960,12 @@
         mowerSizeMultiplier = 2;
         mowerRadius = 34;
         showGameNotice("Big mower kit fitted. The mower and cutting reach are doubled.");
+      } else if (item === "tea") {
+        teaBags += TEA_BAGS_PER_PURCHASE;
+        showGameNotice(`Tea bags added to the kitchen box. ${teaBags} tea bags left.`);
+      } else if (item === "coffee") {
+        coffeeServings += COFFEE_SERVINGS_PER_PURCHASE;
+        showGameNotice(`Coffee added to the kitchen box. ${coffeeServings} servings left.`);
       } else {
         fertilizerInShed++;
         showGameNotice("Fertilizer delivered to the tool shed.");
@@ -5268,14 +6021,22 @@
       basketProgress.setAttribute("aria-valuenow", String(basketContents.length));
       basketHint.textContent = basketContents.length >= basketCapacity ? "full · kitchen"
         : basketHeld ? "carried" : basketPosition ? "set down" : "by the house";
-      const location = scene === "orchard" ? "THE ORCHARD"
+      const location = scene === "paddock" ? "THE PADDOCK"
+        : scene === "orchard" ? "THE ORCHARD"
         : scene === "garden" || scene === "tunnel" ? "THE GARDEN"
           : scene === "house" ? "AT HOME"
             : scene === "garage" ? "THE GARAGE"
               : scene === "driveway" || scene === "shop" ? "THE DRIVEWAY"
                 : "THE BACKYARD";
-      dayLabel.textContent = isNight ? `NIGHT · DAY ${day}` : `DAY ${day} · ${location}`;
-      dayCount.textContent = `Day ${day}`;
+      dayLabel.textContent = isNight ? `JANUARY ${day} · NIGHT` : `JANUARY ${day} · ${weather.toUpperCase()} · ${location}`;
+      dayCount.textContent = `January ${day}`;
+      weatherBadge.textContent = `${weatherIcon()} ${weather[0].toUpperCase()}${weather.slice(1)}`;
+      calendarDays.replaceChildren(...Array.from({ length: 31 }, (_, index) => {
+        const item = document.createElement("span");
+        item.className = `calendar-day${index + 1 === day ? " today" : ""}`;
+        item.textContent = index + 1;
+        return item;
+      }));
       goalNote.textContent = isNight ? "At the bedroom bed, press Z to sleep; morning comes in five seconds." : "The garden day lasts five minutes.";
       const seconds = Math.ceil(dayRemaining);
       timerEl.textContent = isNight ? "NIGHT" : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -5338,6 +6099,9 @@
     function resetGame() {
       mowed = new Uint8Array(cols * rows);
       grassLastMowedDay.fill(1);
+      day = 1;
+      weather = januaryWeather[0];
+      previousWeather = weather;
       mower = { x: garageMowerPosition.x, y: garageMowerPosition.y, angle: Math.PI / 2 };
       corvette = { x: garageCarPosition.x, y: garageCarPosition.y, angle: Math.PI };
       mowerScene = "garage";
@@ -5384,6 +6148,18 @@
       coins = 0;
       energy = 100;
       wheelbarrowApples = 0;
+      woodBinLogs = 0;
+      forestWheelbarrowLogs = 0;
+      forestWheelbarrow.x = 780;
+      forestWheelbarrow.y = 530;
+      forestWheelbarrowPushing = false;
+      pineTrees.forEach((tree, index) => {
+        tree.x = 140 + Math.random() * 790; tree.y = 135 + Math.random() * 340;
+        tree.scale = .72 + Math.random() * .46; tree.felled = index > 7; tree.logs = index > 7 ? 3 : 0;
+      });
+      forestTool = null;
+      fireEarnedDay = 0;
+      quadRiding = false;
       lastMowRewardDay = 0;
       day = 1;
       dayRemaining = 300;
@@ -5471,6 +6247,7 @@
       scene = "yard";
       gardenGateOpen = false;
       orchardGateOpen = false;
+      resetPaddockSheep();
       toolShedOpen = false;
       gardenScreen.hidden = true;
       shopModal.hidden = true;
@@ -5620,6 +6397,8 @@
       sceneTitle.textContent = nextScene === "garden" ? "Kitchen garden"
         : nextScene === "tunnel" ? "Tunnel house"
           : nextScene === "orchard" ? "Apple orchard"
+          : nextScene === "forestry" ? "Pine forestry"
+          : nextScene === "paddock" ? "Sheep paddock"
           : nextScene === "house" ? "Home"
             : nextScene === "garage" ? "Garage"
               : nextScene === "driveway" ? "Driveway"
@@ -5632,6 +6411,10 @@
           ? "The tunnel house is warm and bright."
           : nextScene === "orchard"
             ? "Twenty apple trees fill the orchard rows."
+          : nextScene === "forestry"
+            ? "Pine trees, fallen logs, and a wood wheelbarrow await. Collect an axe or chainsaw from the garage."
+          : nextScene === "paddock"
+            ? "Fifteen sheep graze in the paddock. Press E near one to say hello."
           : nextScene === "house"
             ? "Home feels peaceful."
             : nextScene === "garage"
@@ -5732,7 +6515,11 @@
       sceneDay.textContent = `Day ${day}`;
       sceneStatus.textContent = scene === "orchard"
         ? `${wheelbarrowApples}/${appleWheelbarrowCapacity} apples · ${coins} coins`
-        : `${coins} coins`;
+        : scene === "paddock"
+          ? `${paddockSheep.length} sheep · ${coins} coins`
+          : scene === "forestry"
+            ? `${forestWheelbarrowLogs} logs · ${forestTool ?? "no tool"}`
+          : `${coins} coins`;
       sceneHint.textContent = "";
     }
 
@@ -6089,6 +6876,49 @@
           }
           return;
         }
+      } else if (scene === "paddock") {
+        if (distanceBetween(person, quad) <= 68) {
+          quadRiding = !quadRiding;
+          if (quadRiding) { person.x = quad.x; person.y = quad.y; showSceneNotice("Quad bike started. Ride around the paddock with the movement keys."); }
+          else showSceneNotice("Quad bike parked.");
+          return;
+        }
+        const sheep = paddockSheep
+          .map((item) => ({ item, distance: Math.hypot(person.x - item.x, person.y - item.y) }))
+          .filter(({ distance }) => distance <= 62)
+          .sort((a, b) => a.distance - b.distance)[0]?.item;
+        if (sheep) {
+          if (isNight) {
+            showSceneNotice("The sheep is fast asleep.");
+          } else if (Math.hypot(sheep.x - (shearingShed.x + 72), sheep.y - (shearingShed.y + 60)) <= 105 && sheep.shearedDay !== day) {
+            sheep.shearedDay = day; coins += 5; showSceneNotice("Sheep shorn. You earned 5 coins."); updateHud();
+          } else if (sheep.shearedDay === day) {
+            showSceneNotice("This sheep has already been shorn today.");
+          } else {
+            sheep.baaUntil = performance.now() + 1600;
+            showSceneNotice("You gave the sheep a gentle scratch. Baa!");
+          }
+          return;
+        }
+      } else if (scene === "forestry") {
+        if (distanceBetween(person, forestWheelbarrow) <= forestWheelbarrow.radius + 18) {
+          forestWheelbarrowPushing = !forestWheelbarrowPushing;
+          showSceneNotice(forestWheelbarrowPushing ? "You are pushing the wood wheelbarrow. Walk it to the yard exit, then the garage." : "Wood wheelbarrow parked.");
+          return;
+        }
+        const tree = pineTrees.find((item) => !item.felled && Math.hypot(person.x - item.x, person.y - (item.y + 22)) < 65);
+        if (tree) {
+          if (!forestTool) showSceneNotice("Collect the axe or chainsaw from the garage tool rack first.");
+          else { tree.felled = true; tree.logs = 3; showSceneNotice(`${forestTool === "chainsaw" ? "Chainsaw" : "Axe"} used. Tree felled into 3 logs; split them at the log pile.`); }
+          return;
+        }
+        const fallen = pineTrees.find((item) => item.felled && item.logs > 0 && Math.hypot(person.x - item.x, person.y - (item.y + 22)) < 80);
+        if (fallen || distanceBetween(person, forestLogPile) <= forestLogPile.radius) {
+          const source = fallen ?? pineTrees.find((item) => item.felled && item.logs > 0);
+          if (!source) showSceneNotice("No uncut logs are ready. Fell a pine tree first.");
+          else { source.logs--; forestWheelbarrowLogs++; showSceneNotice(`Log split and loaded (${forestWheelbarrowLogs} logs in wheelbarrow). Take the wheelbarrow to the garage.`); updateSceneHint(); }
+          return;
+        }
       } else if (scene === "orchard") {
         const tree = orchardTrees
           .map((item) => ({ item, distance: Math.hypot(person.x - item.x, person.y - (item.y + 4)) }))
@@ -6211,8 +7041,19 @@
       if (!isNight) return;
       sleepRemaining = 0;
       isNight = false;
+      if (woodBinLogs >= 2) {
+        woodBinLogs -= 2;
+        coins += 10;
+        fireEarnedDay = day;
+        showGameNotice("The fireplace ran all day: 2 logs used and 10 coins earned.");
+      } else {
+        showGameNotice("The fireplace needs 2 logs in its wood bin for a full day of heat.");
+      }
       advanceDay();
       const time = performance.now();
+      weather = januaryWeather[(day - 1) % januaryWeather.length];
+      if (previousWeather !== weather && !weatherNeedsShelter()) releaseShelteredAnimals(time);
+      previousWeather = weather;
       for (const butterfly of butterflies) butterfly.hiddenUntil = 0;
       for (const bee of bees) bee.hiddenUntil = 0;
       for (const bird of birds) {
@@ -6352,6 +7193,15 @@
       if (state !== "playing" || personFainted) return;
 
       if (scene === "yard") {
+        if (distanceBetween(person, forestGate) <= forestGate.radius + 18) {
+          transitionThroughDoor("forestry", forestExit.x + 52, forestExit.y - 28);
+          return;
+        }
+        if (distanceBetween(person, paddockGate) <= paddockGate.radius + 18) {
+          paddockGateOpen = true;
+          transitionThroughDoor("paddock", paddockExit.x + 52, paddockExit.y - 28);
+          return;
+        }
         if (distanceBetween(person, orchardGate) <= orchardGate.radius + 18) {
           orchardGateOpen = true;
           transitionThroughDoor("orchard", orchardExit.x + 52, orchardExit.y - 28);
@@ -6450,10 +7300,21 @@
           transitionThroughDoor("tunnel", 105, 570);
           return;
         }
+      } else if (scene === "paddock") {
+        if (distanceBetween(person, paddockExit) <= paddockExit.radius) {
+          paddockGateOpen = false;
+          transitionThroughDoor("yard", paddockGate.x - 42, paddockGate.y);
+          return;
+        }
       } else if (scene === "orchard") {
         if (distanceBetween(person, orchardExit) <= orchardExit.radius) {
           orchardGateOpen = false;
           transitionThroughDoor("yard", orchardGate.x - 42, orchardGate.y);
+          return;
+        }
+      } else if (scene === "forestry") {
+        if (distanceBetween(person, forestExit) <= forestExit.radius) {
+          transitionThroughDoor("yard", forestGate.x - 42, forestGate.y);
           return;
         }
       } else if (scene === "tunnel") {
@@ -6505,6 +7366,16 @@
 
     function interactWithProperty() {
       if (scene === "garage") {
+        if (distanceBetween(person, garageToolRack) <= garageToolRack.radius) {
+          forestTool = forestTool === "axe" ? "chainsaw" : "axe";
+          showSceneNotice(`${forestTool === "axe" ? "Axe" : "Chainsaw"} collected from the tool rack.`);
+          return;
+        }
+        if (distanceBetween(person, garageWoodRack) <= garageWoodRack.radius) {
+          if (forestWheelbarrowLogs <= 0) showSceneNotice("Bring the forestry wheelbarrow here with split logs.");
+          else { woodBinLogs += forestWheelbarrowLogs; forestWheelbarrowLogs = 0; showSceneNotice(`Logs unloaded into the wood bin (${woodBinLogs} logs).`); updateHud(); }
+          return;
+        }
         if (!riding && !carDriving && mowerScene === "garage" &&
             distanceBetween(person, mower) <= 58) {
           riding = true;
@@ -7351,7 +8222,7 @@
           person.y = corvette.y;
         } else if (scene === "yard" && (dx || dy)) {
           const length = Math.hypot(dx, dy);
-          const walkingSpeed = personSpeed * (.45 + .55 * energy / ENERGY_CAPACITY);
+          const walkingSpeed = personSpeed * (keys.has("/") ? 2 : 1) * (.45 + .55 * energy / ENERGY_CAPACITY);
           dx = dx / length * walkingSpeed * dt;
           dy = dy / length * walkingSpeed * dt;
           if (fuel <= 0 && distanceBetween(person, mower) <= mowerRadius + 42) {
@@ -7376,12 +8247,12 @@
             person.angle = Math.atan2(dy, dx);
             drainEnergy(dt * (basketHeld ? .9 : .65));
           }
-        } else if (scene !== "yard" && (riding || carDriving) && (dx || dy)) {
-          const vehicle = riding ? mower : corvette;
+        } else if (scene !== "yard" && (riding || carDriving || quadRiding) && (dx || dy)) {
+          const vehicle = riding ? mower : carDriving ? corvette : quad;
           const previousX = vehicle.x;
           const previousY = vehicle.y;
           const length = Math.hypot(dx, dy);
-          const vehicleSpeed = riding ? speed : speed * 1.35;
+          const vehicleSpeed = riding ? speed : quadRiding ? speed * 1.16 : speed * 1.35;
           dx = dx / length * vehicleSpeed * dt;
           dy = dy / length * vehicleSpeed * dt;
           let nextX = Math.max(34, Math.min(sceneCanvas.width - 34, vehicle.x + dx));
@@ -7395,6 +8266,10 @@
             if (personCollidesWithBeds(nextX, previousY, scene)) nextX = previousX;
             if (personCollidesWithBeds(nextX, nextY, scene)) nextY = previousY;
           }
+          if (scene === "paddock") {
+            if (paddockBlocked(nextX, previousY, 28)) nextX = previousX;
+            if (paddockBlocked(nextX, nextY, 28)) nextY = previousY;
+          }
           vehicle.x = nextX;
           vehicle.y = nextY;
           if (nextX !== previousX || nextY !== previousY) {
@@ -7404,7 +8279,7 @@
           person.y = nextY;
         } else if (scene !== "yard" && (dx || dy)) {
           const length = Math.hypot(dx, dy);
-          const walkingSpeed = personSpeed * (.45 + .55 * energy / ENERGY_CAPACITY);
+          const walkingSpeed = personSpeed * (keys.has("/") ? 2 : 1) * (.45 + .55 * energy / ENERGY_CAPACITY);
           dx = dx / length * walkingSpeed * dt;
           dy = dy / length * walkingSpeed * dt;
           const previousX = person.x;
@@ -7420,6 +8295,9 @@
           } else if (scene === "garden" || scene === "tunnel") {
             if (!personCollidesWithBeds(nextX, previousY, scene)) person.x = nextX;
             if (!personCollidesWithBeds(person.x, nextY, scene)) person.y = nextY;
+          } else if (scene === "paddock") {
+            if (!paddockBlocked(nextX, person.y, 14)) person.x = nextX;
+            if (!paddockBlocked(person.x, nextY, 14)) person.y = nextY;
           } else if (scene === "orchard") {
             if (!orchardAnimalBlocked(nextX, person.y, 24)) person.x = nextX;
             if (!orchardAnimalBlocked(person.x, nextY, 24)) person.y = nextY;
@@ -7428,16 +8306,24 @@
             person.y = nextY;
           }
           person.angle = Math.atan2(dy, dx);
+          if (scene === "forestry" && forestWheelbarrowPushing) {
+            forestWheelbarrow.x = Math.max(48, Math.min(sceneCanvas.width - 48, person.x - Math.cos(person.angle) * 38));
+            forestWheelbarrow.y = Math.max(65, Math.min(sceneCanvas.height - 42, person.y - Math.sin(person.angle) * 38));
+          }
           drainEnergy(dt * (basketHeld ? .9 : .65));
         }
-        updateBirds(dt, timestamp);
-        updateHawk(dt, timestamp);
-        updateMice(dt, timestamp);
-        updateCat(dt, timestamp);
-        updateOrangeCat(dt, timestamp);
-        updateBlackCat(dt, timestamp);
-        updateRabbits(dt, timestamp);
+        const animalsSheltering = shelterGardenAnimals(dt, timestamp);
+        if (!animalsSheltering) {
+          updateBirds(dt, timestamp);
+          updateHawk(dt, timestamp);
+          updateMice(dt, timestamp);
+          updateCat(dt, timestamp);
+          updateOrangeCat(dt, timestamp);
+          updateBlackCat(dt, timestamp);
+          updateRabbits(dt, timestamp);
+        }
         updateOrchardWildlife(dt, timestamp);
+        updatePaddockSheep(dt, timestamp);
         updateHouseSpiders(dt);
         if (tillingAction) {
           if (Math.hypot(person.x - tillingAction.personX, person.y - tillingAction.personY) > 3) {
@@ -7508,10 +8394,12 @@
       gameNotice.hidden = performance.now() >= noticeUntil;
       drawYard();
       drawNightOverlay(ctx, canvas.width, canvas.height, person.x, person.y);
+      drawWeatherEffects(ctx, timestamp, canvas.width, canvas.height);
       gardenScreen.hidden = scene === "yard";
       if (scene !== "yard") {
         drawScene(timestamp);
         drawNightOverlay(sceneCtx, sceneCanvas.width, sceneCanvas.height, person.x, person.y, scene === "house");
+        if (scene !== "house" && scene !== "garage" && scene !== "shop") drawWeatherEffects(sceneCtx, timestamp, sceneCanvas.width, sceneCanvas.height);
         if (scene === "garden") {
           drawNightInsects(sceneCtx, timestamp, sceneCanvas.width, sceneCanvas.height);
         }
@@ -7520,8 +8408,8 @@
     }
 
     function setKey(event, pressed) {
-      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(key)) event.preventDefault();
+      const key = event.code === "Slash" ? "/" : event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "/"].includes(key)) event.preventDefault();
       if (pressed) keys.add(key);
       else keys.delete(key);
       if (pressed && key === "Escape" && !shopModal.hidden) {
@@ -7536,6 +8424,7 @@
       }
       if (pressed && !event.repeat && key === "m") makeBed();
       if (pressed && !event.repeat && key === "z" && scene === "house") startSleeping();
+      if (pressed && !event.repeat && key === "h") commandSheepDog();
       if (pressed && !event.repeat && ["1", "2", "3", "4", "5", "6"].includes(key)) takeSeedPacket(key);
       if (pressed && !event.repeat && key === "p") {
         if (state === "playing") pauseGame();
@@ -7568,6 +8457,8 @@
     buyCatcherButton.addEventListener("click", () => buyShopItem("catcher"));
     buyMowerButton.addEventListener("click", () => buyShopItem("mower"));
     buyFertilizerButton.addEventListener("click", () => buyShopItem("fertilizer"));
+    buyTeaButton.addEventListener("click", () => buyShopItem("tea"));
+    buyCoffeeButton.addEventListener("click", () => buyShopItem("coffee"));
     startButton.addEventListener("click", () => state === "playing" ? pauseGame() : startGame());
     pauseButton.addEventListener("click", pauseGame);
     resetButton.addEventListener("click", resetGame);

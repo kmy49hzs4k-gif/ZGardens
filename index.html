@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#183c2b">
-  <title>Zara Gardens</title>
+  <title>Zara Gardens — Lawn Mowing Sim</title>
   <style>
     :root {
       color-scheme: dark;
@@ -705,6 +705,7 @@
             <div class="control-line"><span class="key">B</span><span>pick up or set down basket</span></div>
             <div class="control-line"><span class="key">M</span><span>make the bed</span></div>
             <div class="control-line"><span class="key">Z</span><span>sleep in bed at night</span></div>
+            <div class="control-line"><span class="key">F</span><span>light the fireplace · take fertilizer at the tool shed</span></div>
             <div class="control-line"><span class="key">H</span><span>command sheep dog to herd to shearing shed</span></div>
             <div class="control-line"><span class="key">1–6</span><span>take seed packets at the garden shed</span></div>
             <div class="control-line"><span class="key">P</span><span>pause / resume</span></div>
@@ -841,14 +842,14 @@
     const teaBoxStation = { x: 700, y: 430, radius: 42 };
     const coffeeBoxStation = { x: 760, y: 430, radius: 42 };
     const fireplaceWoodBin = { x: 460, y: 275, radius: 52 };
-    const garageWoodRack = { x: 310, y: 205, radius: 64 };
+    const garageWoodRack = { x: 150, y: 310, radius: 84 };
     const garageToolRack = { x: 405, y: 205, radius: 52 };
     const fertilizerShed = { x: 150, y: 500, radius: 48 };
     const gardenCompostStation = { x: 150, y: 385, radius: 48 };
     const seedPackets = [
-      { kind: "carrot", name: "Carrots", growthDays: 6, stock: 3, initialStock: 3, key: "1" },
-      { kind: "lettuce", name: "Lettuce", growthDays: 4, stock: 3, initialStock: 3, key: "2" },
-      { kind: "beet", name: "Beets", growthDays: 5, stock: 3, initialStock: 3, key: "3" },
+      { kind: "carrot", name: "Carrots", growthDays: 2, stock: 3, initialStock: 3, key: "1" },
+      { kind: "lettuce", name: "Lettuce", growthDays: 2, stock: 3, initialStock: 3, key: "2" },
+      { kind: "beet", name: "Beets", growthDays: 3, stock: 3, initialStock: 3, key: "3" },
       { kind: "peas", name: "Peas", growthDays: 2, stock: 3, initialStock: 3, key: "4" },
       { kind: "onion", name: "Onions", growthDays: 3, stock: 3, initialStock: 3, key: "5" },
       { kind: "cabbage", name: "Cabbage", growthDays: 3, stock: 3, initialStock: 3, key: "6" }
@@ -2508,6 +2509,437 @@
     }
 
     // ---------------------------------------------------------------
+    // ---------------------------------------------------------------
+    // Axe, logs, wheelbarrow and fireplace
+    // ---------------------------------------------------------------
+    const BARROW_CAPACITY = 12;
+    const FIRE_LOG_SECONDS = 100;          // 3 logs burn per 300-second day
+    const FIRE_LOGS_PER_DAY = 3;
+    const LOGS_CARRY_MAX = 4;
+    const WOOD_BIN_CAPACITY = 12;
+    const fireplaceSpot = { x: 426, y: 215 };
+    let forestWheelbarrowScene = "forestry";
+    let splitLogPile = 0;
+    let garageLogs = 0;
+    let logsHeld = 0;
+    let fireLit = false;
+    let fireLogTimer = 0;
+
+    function drawAxe(targetCtx, x, y, angle = 0, scale = 1) {
+      targetCtx.save();
+      targetCtx.translate(x, y);
+      targetCtx.rotate(angle);
+      targetCtx.scale(scale, scale);
+      // hickory handle with a slight curve and a leather grip
+      const handle = targetCtx.createLinearGradient(-3, 0, 3, 0);
+      handle.addColorStop(0, "#82522d");
+      handle.addColorStop(.5, "#c18a56");
+      handle.addColorStop(1, "#7a4a28");
+      targetCtx.fillStyle = handle;
+      targetCtx.beginPath();
+      targetCtx.moveTo(-2.4, -26);
+      targetCtx.quadraticCurveTo(-3.6, 0, -2.6, 25);
+      targetCtx.quadraticCurveTo(0, 28, 2.8, 25);
+      targetCtx.quadraticCurveTo(3.6, 0, 2.4, -26);
+      targetCtx.closePath();
+      targetCtx.fill();
+      targetCtx.strokeStyle = "#6a4024";
+      targetCtx.lineWidth = .6;
+      targetCtx.beginPath();
+      targetCtx.moveTo(-.6, -22); targetCtx.lineTo(-.9, 18);
+      targetCtx.moveTo(1, -20); targetCtx.lineTo(.8, 14);
+      targetCtx.stroke();
+      targetCtx.fillStyle = "#3e2a20";
+      targetCtx.beginPath();
+      targetCtx.roundRect(-3.6, 11, 7.2, 13, 2);
+      targetCtx.fill();
+      targetCtx.strokeStyle = "#5a4032";
+      targetCtx.lineWidth = .8;
+      for (let band = 14; band < 24; band += 3) {
+        targetCtx.beginPath();
+        targetCtx.moveTo(-3.6, band); targetCtx.lineTo(3.6, band + 1);
+        targetCtx.stroke();
+      }
+      // forged steel head: poll on the left, curved bit on the right
+      const steel = targetCtx.createLinearGradient(-8, -28, 20, -6);
+      steel.addColorStop(0, "#d8dfe3");
+      steel.addColorStop(.5, "#9fabb3");
+      steel.addColorStop(1, "#5d6870");
+      targetCtx.fillStyle = steel;
+      targetCtx.strokeStyle = "#39434a";
+      targetCtx.lineWidth = 1;
+      targetCtx.beginPath();
+      targetCtx.moveTo(-8, -29);
+      targetCtx.lineTo(3, -30);
+      targetCtx.quadraticCurveTo(21, -31, 19, -7);
+      targetCtx.quadraticCurveTo(11, -14, 3, -12);
+      targetCtx.lineTo(-8, -13);
+      targetCtx.closePath();
+      targetCtx.fill();
+      targetCtx.stroke();
+      // sharpened edge highlight and eye of the head
+      targetCtx.strokeStyle = "#f4f7f8";
+      targetCtx.lineWidth = 1.4;
+      targetCtx.beginPath();
+      targetCtx.moveTo(18.2, -26);
+      targetCtx.quadraticCurveTo(20.6, -17, 18.4, -9);
+      targetCtx.stroke();
+      targetCtx.fillStyle = "#464f56";
+      targetCtx.beginPath();
+      targetCtx.ellipse(.3, -21, 2.6, 5, 0, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.restore();
+    }
+
+    function drawLogBundle(targetCtx, x, y, count) {
+      targetCtx.save();
+      targetCtx.translate(x, y);
+      for (let index = 0; index < Math.min(count, LOGS_CARRY_MAX); index++) {
+        const lx = (index % 2) * 7 - 4;
+        const ly = -Math.floor(index / 2) * 6.5;
+        targetCtx.fillStyle = "#9a6741";
+        targetCtx.beginPath();
+        targetCtx.roundRect(lx - 9, ly - 3, 18, 6.5, 3);
+        targetCtx.fill();
+        targetCtx.fillStyle = "#e0bb83";
+        targetCtx.beginPath();
+        targetCtx.ellipse(lx + 8, ly, 2.4, 3.2, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+      }
+      targetCtx.restore();
+    }
+
+    function drawSplitLog(targetCtx, x, y) {
+      targetCtx.fillStyle = "#a56d43";
+      targetCtx.beginPath();
+      targetCtx.roundRect(x - 9, y - 4, 18, 8, 3);
+      targetCtx.fill();
+      targetCtx.fillStyle = "#d9b27a";
+      targetCtx.beginPath();
+      targetCtx.moveTo(x + 6, y - 4); targetCtx.lineTo(x + 10, y); targetCtx.lineTo(x + 6, y + 4);
+      targetCtx.closePath();
+      targetCtx.fill();
+    }
+
+    function drawWoodBarrow(targetCtx, showHelp = false) {
+      const barrow = forestWheelbarrow;
+      const direction = barrow.facing ?? 1;
+      targetCtx.save();
+      targetCtx.translate(barrow.x, barrow.y);
+      targetCtx.scale(direction, 1);
+      targetCtx.fillStyle = "#00000030";
+      targetCtx.beginPath();
+      targetCtx.ellipse(0, 24, 42, 8, 0, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.strokeStyle = "#7a5535";
+      targetCtx.lineWidth = 4;
+      targetCtx.lineCap = "round";
+      targetCtx.beginPath();
+      targetCtx.moveTo(-22, -4); targetCtx.lineTo(-60, -12);
+      targetCtx.moveTo(-22, 10); targetCtx.lineTo(-60, 4);
+      targetCtx.moveTo(-26, 12); targetCtx.lineTo(-30, 24);
+      targetCtx.moveTo(-8, 14); targetCtx.lineTo(-10, 24);
+      targetCtx.stroke();
+      targetCtx.fillStyle = "#3f6b4a";
+      targetCtx.strokeStyle = "#2b4a34";
+      targetCtx.lineWidth = 2;
+      targetCtx.beginPath();
+      targetCtx.moveTo(-34, -14); targetCtx.lineTo(32, -14); targetCtx.lineTo(22, 15); targetCtx.lineTo(-26, 15);
+      targetCtx.closePath();
+      targetCtx.fill();
+      targetCtx.stroke();
+      const shown = Math.min(forestWheelbarrowLogs, BARROW_CAPACITY);
+      for (let index = 0; index < shown; index++) {
+        drawSplitLog(targetCtx, -17 + (index % 4) * 11 + Math.floor(index / 4) % 2 * 4, 7 - Math.floor(index / 4) * 7);
+      }
+      targetCtx.fillStyle = "#26302a";
+      targetCtx.beginPath();
+      targetCtx.arc(36, 17, 11, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.fillStyle = "#9a9d92";
+      targetCtx.beginPath();
+      targetCtx.arc(36, 17, 4, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.restore();
+      targetCtx.save();
+      targetCtx.fillStyle = "#f4e4c3";
+      targetCtx.font = "bold 9px system-ui";
+      targetCtx.textAlign = "center";
+      targetCtx.fillText(`LOGS ${forestWheelbarrowLogs}/${BARROW_CAPACITY}`, barrow.x, barrow.y - 28);
+      if (showHelp) {
+        targetCtx.font = "bold 8px system-ui";
+        targetCtx.fillText(forestWheelbarrowPushing ? "E TO PARK" : "E TO PUSH", barrow.x, barrow.y + 44);
+      }
+      targetCtx.restore();
+    }
+
+    function drawSplitLogPile(targetCtx) {
+      const pile = forestLogPile;
+      // chopping block
+      targetCtx.fillStyle = "#00000028";
+      targetCtx.beginPath();
+      targetCtx.ellipse(pile.x - 78, pile.y + 20, 26, 8, 0, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.fillStyle = "#7b5636";
+      targetCtx.fillRect(pile.x - 100, pile.y - 14, 44, 32);
+      targetCtx.fillStyle = "#c79a64";
+      targetCtx.beginPath();
+      targetCtx.ellipse(pile.x - 78, pile.y - 14, 22, 9, 0, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.strokeStyle = "#9a7447";
+      targetCtx.lineWidth = 1.2;
+      targetCtx.beginPath();
+      targetCtx.ellipse(pile.x - 78, pile.y - 14, 14, 5.5, 0, 0, Math.PI * 2);
+      targetCtx.ellipse(pile.x - 78, pile.y - 14, 6, 2.6, 0, 0, Math.PI * 2);
+      targetCtx.stroke();
+      // stack of split logs
+      targetCtx.fillStyle = "#513a2b";
+      targetCtx.fillRect(pile.x - 44, pile.y + 14, 110, 8);
+      const shown = Math.min(splitLogPile, 24);
+      for (let index = 0; index < shown; index++) {
+        drawSplitLog(targetCtx, pile.x - 28 + (index % 6) * 19 + (Math.floor(index / 6) % 2) * 8, pile.y + 8 - Math.floor(index / 6) * 9);
+      }
+      targetCtx.fillStyle = "#f4e4c3";
+      targetCtx.font = "bold 9px system-ui";
+      targetCtx.textAlign = "center";
+      targetCtx.fillText(`SPLIT LOGS · ${splitLogPile}`, pile.x, pile.y + 40);
+      targetCtx.font = "bold 8px system-ui";
+      targetCtx.fillText("CHOPPING BLOCK", pile.x - 78, pile.y + 40);
+    }
+
+    function drawGarageLogPile(targetCtx) {
+      const pile = garageWoodRack;
+      targetCtx.fillStyle = "#00000026";
+      targetCtx.fillRect(pile.x - 68, pile.y + 28, 144, 10);
+      targetCtx.fillStyle = "#6a5237";
+      targetCtx.fillRect(pile.x - 70, pile.y + 22, 140, 9);
+      targetCtx.fillStyle = "#5a432d";
+      for (const px of [-62, -20, 22, 58]) targetCtx.fillRect(pile.x + px, pile.y + 30, 10, 7);
+      let remaining = Math.min(garageLogs, 45);
+      for (let row = 0; remaining > 0; row++) {
+        const rowSize = Math.min(remaining, 8 - row);
+        if (rowSize <= 0) break;
+        const startX = pile.x - (rowSize - 1) * 8.5;
+        for (let col = 0; col < rowSize; col++) {
+          const lx = startX + col * 17;
+          const ly = pile.y + 13 - row * 14;
+          targetCtx.fillStyle = "#a56d43";
+          targetCtx.beginPath();
+          targetCtx.arc(lx, ly, 8.2, 0, Math.PI * 2);
+          targetCtx.fill();
+          targetCtx.fillStyle = "#d9b27a";
+          targetCtx.beginPath();
+          targetCtx.arc(lx, ly, 6, 0, Math.PI * 2);
+          targetCtx.fill();
+          targetCtx.strokeStyle = "#a98450";
+          targetCtx.lineWidth = .8;
+          targetCtx.beginPath();
+          targetCtx.arc(lx, ly, 3.4, 0, Math.PI * 2);
+          targetCtx.moveTo(lx, ly); targetCtx.lineTo(lx + 5, ly - 2);
+          targetCtx.stroke();
+        }
+        remaining -= rowSize;
+      }
+      targetCtx.fillStyle = "#f0e2c2";
+      targetCtx.font = "bold 9px system-ui";
+      targetCtx.textAlign = "center";
+      targetCtx.fillText(`LOG PILE · ${garageLogs}`, pile.x, pile.y + 52);
+    }
+
+    function drawAxeRack(targetCtx) {
+      targetCtx.fillStyle = "#4b3b2d";
+      targetCtx.fillRect(360, 172, 92, 50);
+      targetCtx.fillStyle = "#5e4a38";
+      targetCtx.fillRect(364, 176, 84, 42);
+      targetCtx.fillStyle = "#2f251c";
+      for (const peg of [[376, 184], [434, 184], [376, 208], [434, 208]]) {
+        targetCtx.beginPath();
+        targetCtx.arc(peg[0], peg[1], 2.6, 0, Math.PI * 2);
+        targetCtx.fill();
+      }
+      if (forestTool === "axe") {
+        targetCtx.strokeStyle = "#8d775a";
+        targetCtx.setLineDash([4, 3]);
+        targetCtx.lineWidth = 1.4;
+        targetCtx.strokeRect(384, 178, 38, 38);
+        targetCtx.setLineDash([]);
+      } else {
+        drawAxe(targetCtx, 405, 199, 0, .78);
+      }
+      targetCtx.fillStyle = "#f0e2c2";
+      targetCtx.font = "bold 8px system-ui";
+      targetCtx.textAlign = "center";
+      targetCtx.fillText("AXE", 405, 234);
+    }
+
+    function drawFireplaceFire(targetCtx) {
+      const time = performance.now();
+      // iron grate and logs
+      targetCtx.fillStyle = "#2d211b";
+      targetCtx.beginPath(); targetCtx.roundRect(402, 211, 48, 7, 3); targetCtx.fill();
+      targetCtx.fillStyle = fireLit ? "#5b3a26" : "#6b4630";
+      targetCtx.beginPath(); targetCtx.roundRect(406, 203, 40, 8, 4); targetCtx.fill();
+      targetCtx.beginPath(); targetCtx.roundRect(412, 196, 30, 7, 3); targetCtx.fill();
+      if (!fireLit) {
+        targetCtx.fillStyle = "#8f8a82";
+        targetCtx.beginPath(); targetCtx.arc(426, 214, 9, Math.PI, 0); targetCtx.fill();
+        return;
+      }
+      targetCtx.save();
+      targetCtx.globalCompositeOperation = "lighter";
+      const glow = targetCtx.createRadialGradient(426, 204, 4, 426, 204, 90);
+      glow.addColorStop(0, "rgba(255, 170, 70, 0.42)");
+      glow.addColorStop(1, "rgba(255, 140, 50, 0)");
+      targetCtx.fillStyle = glow;
+      targetCtx.fillRect(330, 120, 190, 190);
+      targetCtx.restore();
+      const flames = [
+        { x: 416, w: 9, h: 24, color: "#e9742f", speed: 140, phase: 0 },
+        { x: 436, w: 9, h: 26, color: "#e9742f", speed: 120, phase: 2 },
+        { x: 426, w: 11, h: 32, color: "#f5a542", speed: 110, phase: 1 },
+        { x: 424, w: 7, h: 20, color: "#ffd980", speed: 95, phase: 3 },
+        { x: 432, w: 6, h: 16, color: "#fff0b8", speed: 85, phase: 4 }
+      ];
+      for (const flame of flames) {
+        const sway = Math.sin(time / flame.speed + flame.phase) * 3.2;
+        const height = flame.h + Math.sin(time / (flame.speed * .8) + flame.phase * 1.7) * 4;
+        targetCtx.fillStyle = flame.color;
+        targetCtx.beginPath();
+        targetCtx.moveTo(flame.x - flame.w, 210);
+        targetCtx.quadraticCurveTo(flame.x - flame.w * .55, 210 - height * .55, flame.x + sway, 210 - height);
+        targetCtx.quadraticCurveTo(flame.x + flame.w * .55, 210 - height * .55, flame.x + flame.w, 210);
+        targetCtx.closePath();
+        targetCtx.fill();
+      }
+      targetCtx.fillStyle = "#ffcf7a";
+      for (let spark = 0; spark < 5; spark++) {
+        const age = ((time / 900) + spark * .21) % 1;
+        targetCtx.globalAlpha = 1 - age;
+        targetCtx.beginPath();
+        targetCtx.arc(414 + spark * 6 + Math.sin(time / 300 + spark) * 4, 200 - age * 38, 1.3, 0, Math.PI * 2);
+        targetCtx.fill();
+      }
+      targetCtx.globalAlpha = 1;
+    }
+
+    function drawFireplaceFloorGlow(targetCtx) {
+      if (!fireLit) return;
+      const flicker = .16 + Math.sin(performance.now() / 160) * .03;
+      const glow = targetCtx.createRadialGradient(426, 290, 10, 426, 290, 150);
+      glow.addColorStop(0, `rgba(255, 168, 80, ${flicker + .1})`);
+      glow.addColorStop(1, "rgba(255, 140, 50, 0)");
+      targetCtx.fillStyle = glow;
+      targetCtx.fillRect(250, 200, 280, 200);
+    }
+
+    function pressFKey() {
+      if (state !== "playing" || personFainted) return;
+      if (scene === "garden") { takeFertilizerFromShed(); return; }
+      if (scene === "house") { toggleFireplace(); return; }
+    }
+
+    function toggleFireplace() {
+      if (distanceBetween(person, fireplaceSpot) > 135) {
+        showSceneNotice("Stand by the fireplace and press F to light the fire.");
+        return;
+      }
+      if (fireLit) {
+        fireLit = false;
+        fireLogTimer = 0;
+        showSceneNotice("You let the fire die down.");
+        return;
+      }
+      if (woodBinLogs <= 0) {
+        showSceneNotice("The wood bin is empty. Bring logs from the garage pile.");
+        return;
+      }
+      woodBinLogs--;
+      fireLit = true;
+      fireLogTimer = FIRE_LOG_SECONDS;
+      showSceneNotice(`The fire is lit. It burns ${FIRE_LOGS_PER_DAY} logs a day (${woodBinLogs} left in the wood bin).`);
+    }
+
+    function takeFertilizerFromShed() {
+      if (distanceBetween(person, fertilizerShed) > fertilizerShed.radius + 22) {
+        showSceneNotice("Stand at the tool shed and press F to take fertilizer.");
+        return;
+      }
+      if (!toolShedOpen) {
+        showSceneNotice("Open the tool shed with Y.");
+        return;
+      }
+      if (fertilizerHeld) {
+        fertilizerHeld = false;
+        fertilizerInShed++;
+        showSceneNotice("Fertilizer returned to the tool shed.");
+        return;
+      }
+      if (rakeHeld || seedHeld || compostHeld) {
+        showSceneNotice("Put away what you are carrying first (press E at the shed).");
+        return;
+      }
+      if (fertilizerInShed <= 0) {
+        showSceneNotice("No fertilizer in the shed. Buy a sack at the Garden Centre.");
+        return;
+      }
+      fertilizerInShed--;
+      fertilizerHeld = true;
+      showSceneNotice("Fertilizer picked up. Use it on a growing bed to remove one day.");
+    }
+
+    function useGarageLogPile() {
+      if (forestWheelbarrowPushing && forestWheelbarrowLogs > 0) {
+        const count = forestWheelbarrowLogs;
+        garageLogs += count;
+        forestWheelbarrowLogs = 0;
+        showSceneNotice(`Tipped ${count} split logs onto the pile (${garageLogs} piled).`);
+        return;
+      }
+      if (logsHeld > 0) {
+        garageLogs += logsHeld;
+        showSceneNotice(`Put ${logsHeld} log${logsHeld === 1 ? "" : "s"} back on the pile.`);
+        logsHeld = 0;
+        return;
+      }
+      if (forestWheelbarrowPushing) {
+        showSceneNotice("The wheelbarrow is empty. Fill it with split logs in the forestry.");
+        return;
+      }
+      if (garageLogs <= 0) {
+        showSceneNotice("The log pile is empty. Split logs in the forestry and wheel them here.");
+        return;
+      }
+      const count = Math.min(LOGS_CARRY_MAX, garageLogs);
+      garageLogs -= count;
+      logsHeld = count;
+      showSceneNotice(`Picked up ${count} log${count === 1 ? "" : "s"}. Carry them to the wood bin beside the fireplace.`);
+    }
+
+    function updateWoodBarrowAndFire(dt) {
+      if (forestWheelbarrowPushing) {
+        if (riding || carDriving || quadRiding) {
+          forestWheelbarrowPushing = false;
+        } else {
+          forestWheelbarrowScene = scene;
+          forestWheelbarrow.facing = Math.cos(person.angle) < -.25 ? -1 : 1;
+          forestWheelbarrow.x = Math.max(60, Math.min(1040, person.x + Math.cos(person.angle) * 44));
+          forestWheelbarrow.y = Math.max(70, Math.min(600, person.y + Math.sin(person.angle) * 30 + 6));
+        }
+      }
+      if (!fireLit) return;
+      fireLogTimer -= dt;
+      if (fireLogTimer > 0) return;
+      if (woodBinLogs > 0) {
+        woodBinLogs--;
+        fireLogTimer += FIRE_LOG_SECONDS;
+        if (scene === "house") showSceneNotice(`The fire takes another log (${woodBinLogs} left in the wood bin).`);
+      } else {
+        fireLit = false;
+        fireLogTimer = 0;
+        showGameNotice("The fire has burned out. The wood bin is empty.");
+      }
+    }
+
     // Pine forestry
     // ---------------------------------------------------------------
     const pineTrees = Array.from({ length: 12 }, (_, index) => ({
@@ -2530,10 +2962,10 @@
         if (tree.felled) { sceneCtx.fillRect(tree.x - 42, tree.y + 22, 84, 13); sceneCtx.fillStyle = "#b98a56"; sceneCtx.beginPath(); sceneCtx.arc(tree.x + 43, tree.y + 28, 7, 0, Math.PI * 2); sceneCtx.fill(); }
         else { const s = tree.scale; sceneCtx.fillRect(tree.x - 7 * s, tree.y, 14 * s, 64 * s); sceneCtx.fillStyle = "#28573a"; for (const [dy, w] of [[-35, 56], [-12, 76], [13, 94]]) { sceneCtx.beginPath(); sceneCtx.moveTo(tree.x, tree.y + dy * s); sceneCtx.lineTo(tree.x - w * s / 2, tree.y + (dy + 55) * s); sceneCtx.lineTo(tree.x + w * s / 2, tree.y + (dy + 55) * s); sceneCtx.fill(); } }
       }
-      sceneCtx.fillStyle = "#513a2b"; sceneCtx.fillRect(forestLogPile.x - 70, forestLogPile.y - 24, 140, 48);
-      for (let i = 0; i < 5; i++) { sceneCtx.fillStyle = "#9a6741"; sceneCtx.fillRect(forestLogPile.x - 60 + i * 25, forestLogPile.y - 18 + (i % 2) * 19, 38, 13); }
-      sceneCtx.fillStyle = "#3b3e32"; sceneCtx.fillRect(forestWheelbarrow.x - 42, forestWheelbarrow.y - 12, 72, 25); sceneCtx.fillStyle = "#1d2520"; sceneCtx.beginPath(); sceneCtx.arc(forestWheelbarrow.x + 37, forestWheelbarrow.y + 17, 13, 0, Math.PI * 2); sceneCtx.fill();
-      sceneCtx.fillStyle = "#f4e4c3"; sceneCtx.font = "bold 11px system-ui"; sceneCtx.textAlign = "center"; sceneCtx.fillText(`WOOD WHEELBARROW · ${forestWheelbarrowLogs} LOGS`, forestWheelbarrow.x, forestWheelbarrow.y + 48); sceneCtx.font = "bold 8px system-ui"; sceneCtx.fillText(forestWheelbarrowPushing ? "PUSHING · E TO PARK" : "E TO PUSH", forestWheelbarrow.x, forestWheelbarrow.y + 61); sceneCtx.font = "bold 11px system-ui"; sceneCtx.fillText("PINE FORESTRY", 550, 92); sceneCtx.fillText("YARD EXIT", forestExit.x, forestExit.y - 32);
+      drawSplitLogPile(sceneCtx);
+
+      if (forestWheelbarrowScene === "forestry") drawWoodBarrow(sceneCtx, true);
+      sceneCtx.fillStyle = "#f4e4c3"; sceneCtx.font = "bold 11px system-ui"; sceneCtx.textAlign = "center"; sceneCtx.fillText("PINE FORESTRY", 550, 92); sceneCtx.fillText("YARD EXIT", forestExit.x, forestExit.y - 32);
       drawScenePerson(); drawScenePrompt();
     }
 
@@ -3161,6 +3593,14 @@
           targetCtx.fillStyle = glow;
           targetCtx.fillRect(0, 0, width, height);
         }
+        if (fireLit) {
+          const flicker = .26 + Math.sin(performance.now() / 150) * .04;
+          const fireGlow = targetCtx.createRadialGradient(426, 230, 10, 426, 230, 260);
+          fireGlow.addColorStop(0, `rgba(255, 150, 60, ${flicker + .12})`);
+          fireGlow.addColorStop(1, "rgba(255, 120, 40, 0)");
+          targetCtx.fillStyle = fireGlow;
+          targetCtx.fillRect(0, 0, width, height);
+        }
       }
       targetCtx.restore();
     }
@@ -3468,13 +3908,11 @@
       targetCtx.fillRect(390, 128, 72, 100);
       targetCtx.fillStyle = "#402d25";
       targetCtx.beginPath(); targetCtx.roundRect(400, 163, 52, 56, 26); targetCtx.fill();
-      targetCtx.fillStyle = "#f2a34f";
-      targetCtx.beginPath(); targetCtx.arc(426, 201, 12, Math.PI, 0); targetCtx.arc(438, 201, 10, Math.PI, 0); targetCtx.fill();
-      targetCtx.fillStyle = "#ffe08b";
-      targetCtx.beginPath(); targetCtx.arc(432, 204, 6, Math.PI, 0); targetCtx.fill();
+      drawFireplaceFire(targetCtx);
+      drawFireplaceFloorGlow(targetCtx);
       targetCtx.fillStyle = "#e6cf9d";
       targetCtx.fillRect(374, 118, 104, 10);
-      targetCtx.fillStyle = "#f4e4c3"; targetCtx.font = "bold 8px system-ui"; targetCtx.fillText("FIREPLACE", 426, 246);
+      targetCtx.fillStyle = "#f4e4c3"; targetCtx.font = "bold 8px system-ui"; targetCtx.fillText(fireLit ? "FIREPLACE · BURNING" : "FIREPLACE · F TO LIGHT", 426, 246);
       targetCtx.fillStyle = "#5f432e"; targetCtx.fillRect(fireplaceWoodBin.x - 28, fireplaceWoodBin.y - 16, 56, 32);
       for (let log = 0; log < Math.min(woodBinLogs, 6); log++) { targetCtx.fillStyle = "#a56d43"; targetCtx.fillRect(fireplaceWoodBin.x - 22 + (log % 3) * 15, fireplaceWoodBin.y - 11 + Math.floor(log / 3) * 12, 13, 8); }
       targetCtx.fillStyle = "#f4e4c3"; targetCtx.font = "bold 8px system-ui"; targetCtx.fillText(`WOOD BIN · ${woodBinLogs}`, fireplaceWoodBin.x, fireplaceWoodBin.y + 29);
@@ -3533,6 +3971,9 @@
       targetCtx.ellipse(292, 348, 5, 10, -.5, 0, Math.PI * 2);
       targetCtx.ellipse(303, 348, 5, 10, .5, 0, Math.PI * 2);
       targetCtx.fill();
+      // TV moved to the top-left wall so the sofa faces both it and the fireplace
+      targetCtx.save();
+      targetCtx.translate(-236, -112);
       targetCtx.fillStyle = "#d6c295";
       targetCtx.fillRect(372, 210, 92, 54);
       targetCtx.fillStyle = "#273b2f";
@@ -3548,6 +3989,7 @@
       targetCtx.fillStyle = "#68563f";
       targetCtx.fillRect(409, 264, 18, 8);
       targetCtx.fillRect(393, 272, 50, 5);
+      targetCtx.restore();
       targetCtx.fillStyle = "#68804e";
       targetCtx.beginPath();
       targetCtx.roundRect(82, 455, 100, 54, 8);
@@ -4645,6 +5087,8 @@
       if (seedHeld) drawSeedPacket(sceneCtx, person.x - 13, person.y + 5, seedHeld.key, true);
       if (rakeHeld) drawRake(sceneCtx, person.x - 14, person.y + 5);
       if (compostHeld) drawCompostWheelbarrow(sceneCtx, person.x + 18, person.y + 5);
+      if (forestTool === "axe") drawAxe(sceneCtx, person.x + 17, person.y + 1, .75, .85);
+      if (logsHeld > 0) drawLogBundle(sceneCtx, person.x + 17, person.y + 10, logsHeld);
       if (bowlHeld) drawBowlSprite(sceneCtx, person.x + 15, person.y + 6, .72);
       if (cerealHeld) drawCerealSprite(sceneCtx, person.x - 15, person.y + 6, .72);
       if (milkHeld) drawMilkSprite(sceneCtx, person.x + 16, person.y + 6, .72);
@@ -4786,6 +5230,7 @@
         drawMower();
       }
       if (corvetteScene === "yard") drawVehicle(ctx, corvette, "corvette");
+      if (forestWheelbarrowScene === "yard") drawWoodBarrow(ctx);
       if (!riding && !carDriving) drawPerson();
       if (carryingCatcher) drawCatcher();
       drawDroppedBasket(ctx, "yard");
@@ -5146,11 +5591,12 @@
       for (let shelf = 0; shelf < 3; shelf++) {
         sceneCtx.fillRect(265, 184 + shelf * 13, 170, 4);
       }
-      sceneCtx.fillStyle = "#704b31"; sceneCtx.fillRect(267, 191, 78, 23);
-      sceneCtx.fillStyle = "#d8bb80"; sceneCtx.font = "bold 8px system-ui"; sceneCtx.textAlign = "center"; sceneCtx.fillText(`WOOD BIN · ${woodBinLogs}`, 306, 207);
-      sceneCtx.fillStyle = "#4b3b2d"; sceneCtx.fillRect(360, 184, 70, 32);
-      sceneCtx.fillStyle = "#d6d0b6"; sceneCtx.fillRect(382, 178, 4, 41); sceneCtx.fillRect(403, 178, 4, 41);
-      sceneCtx.fillStyle = "#f0e2c2"; sceneCtx.fillText("AXE / SAW", 395, 231);
+
+
+      drawAxeRack(sceneCtx);
+      drawGarageLogPile(sceneCtx);
+
+
       sceneCtx.fillStyle = "#f0e2c2";
       sceneCtx.font = "bold 13px system-ui";
       sceneCtx.textAlign = "center";
@@ -5170,6 +5616,7 @@
         sceneCtx.roundRect(person.x + 8, person.y + 1, 25, 16, 4);
         sceneCtx.fill();
       }
+      if (forestWheelbarrowScene === "garage") drawWoodBarrow(sceneCtx);
       drawScenePerson();
     }
 
@@ -5514,6 +5961,8 @@
       if (seedHeld) drawSeedPacket(ctx, person.x - 13, person.y + 5, seedHeld.key, true);
       if (rakeHeld) drawRake(ctx, person.x - 14, person.y + 5);
       if (compostHeld) drawCompostWheelbarrow(ctx, person.x + 18, person.y + 5);
+      if (forestTool === "axe") drawAxe(ctx, person.x + 17, person.y + 1, .75, .85);
+      if (logsHeld > 0) drawLogBundle(ctx, person.x + 17, person.y + 10, logsHeld);
       if (bowlHeld) drawBowlSprite(ctx, person.x + 15, person.y + 6, .72);
       if (cerealHeld) drawCerealSprite(ctx, person.x - 15, person.y + 6, .72);
       if (milkHeld) drawMilkSprite(ctx, person.x + 16, person.y + 6, .72);
@@ -6150,6 +6599,13 @@
       wheelbarrowApples = 0;
       woodBinLogs = 0;
       forestWheelbarrowLogs = 0;
+      forestWheelbarrowScene = "forestry";
+      splitLogPile = 0;
+      garageLogs = 0;
+      logsHeld = 0;
+      fireLit = false;
+      fireLogTimer = 0;
+      forestWheelbarrow.facing = 1;
       forestWheelbarrow.x = 780;
       forestWheelbarrow.y = 530;
       forestWheelbarrowPushing = false;
@@ -6412,7 +6868,7 @@
           : nextScene === "orchard"
             ? "Twenty apple trees fill the orchard rows."
           : nextScene === "forestry"
-            ? "Pine trees, fallen logs, and a wood wheelbarrow await. Collect an axe or chainsaw from the garage."
+            ? "Fell pines and split logs with the axe from the garage, load the wheelbarrow, then wheel the logs to the garage."
           : nextScene === "paddock"
             ? "Fifteen sheep graze in the paddock. Press E near one to say hello."
           : nextScene === "house"
@@ -6518,13 +6974,33 @@
         : scene === "paddock"
           ? `${paddockSheep.length} sheep · ${coins} coins`
           : scene === "forestry"
-            ? `${forestWheelbarrowLogs} logs · ${forestTool ?? "no tool"}`
-          : `${coins} coins`;
+            ? `${splitLogPile} split · ${forestWheelbarrowLogs}/${BARROW_CAPACITY} in barrow · ${forestTool ? "axe in hand" : "no axe"}`
+            : scene === "garage"
+              ? `${garageLogs} logs piled · ${coins} coins`
+              : scene === "house" && fireLit
+                ? `Fire lit · ${woodBinLogs} logs in bin`
+                : `${coins} coins`;
       sceneHint.textContent = "";
     }
 
     function interactWithGarden() {
       if (scene === "house") {
+        if (distanceBetween(person, fireplaceWoodBin) <= fireplaceWoodBin.radius) {
+          if (logsHeld > 0) {
+            const room = WOOD_BIN_CAPACITY - woodBinLogs;
+            if (room <= 0) {
+              showSceneNotice("The wood bin is full.");
+              return;
+            }
+            const count = Math.min(room, logsHeld);
+            woodBinLogs += count;
+            logsHeld -= count;
+            showSceneNotice(`Stacked ${count} log${count === 1 ? "" : "s"} in the wood bin (${woodBinLogs}/${WOOD_BIN_CAPACITY}).`);
+          } else {
+            showSceneNotice(`The wood bin holds ${woodBinLogs} log${woodBinLogs === 1 ? "" : "s"}. The fire burns ${FIRE_LOGS_PER_DAY} a day: stand by the fireplace and press F.`);
+          }
+          return;
+        }
         const switchAt = roomLightSwitches.find((light) => distanceBetween(person, light) <= 34);
         if (switchAt) {
           houseLights[switchAt.room] = !houseLights[switchAt.room];
@@ -6730,13 +7206,9 @@
             compostHeld = false;
             compostWheelbarrows++;
             showSceneNotice("Wheelbarrow returned to the shed.");
-          } else if (fertilizerInShed > 0) {
-            fertilizerInShed--;
-            fertilizerHeld = true;
-            showSceneNotice("Fertilizer picked up. Use it on a growing bed to remove one day.");
           } else {
             rakeHeld = true;
-            showSceneNotice("Rake picked up.");
+            showSceneNotice("Rake picked up. Press F for fertilizer.");
           }
           return;
         }
@@ -6901,22 +7373,55 @@
           return;
         }
       } else if (scene === "forestry") {
-        if (distanceBetween(person, forestWheelbarrow) <= forestWheelbarrow.radius + 18) {
-          forestWheelbarrowPushing = !forestWheelbarrowPushing;
-          showSceneNotice(forestWheelbarrowPushing ? "You are pushing the wood wheelbarrow. Walk it to the yard exit, then the garage." : "Wood wheelbarrow parked.");
+        const nearPile = distanceBetween(person, forestLogPile) <= forestLogPile.radius;
+        const barrowHere = forestWheelbarrowScene === "forestry";
+        const barrowNearPile = barrowHere &&
+          Math.hypot(forestWheelbarrow.x - forestLogPile.x, forestWheelbarrow.y - forestLogPile.y) <= 190;
+        if (nearPile && splitLogPile > 0 && barrowNearPile) {
+          const room = BARROW_CAPACITY - forestWheelbarrowLogs;
+          if (room <= 0) {
+            showSceneNotice("The wheelbarrow is full. Push it to the garage and tip it onto the log pile.");
+          } else {
+            const count = Math.min(room, splitLogPile);
+            splitLogPile -= count;
+            forestWheelbarrowLogs += count;
+            showSceneNotice(`Loaded ${count} split log${count === 1 ? "" : "s"} into the wheelbarrow (${forestWheelbarrowLogs}/${BARROW_CAPACITY}).`);
+          }
           return;
         }
         const tree = pineTrees.find((item) => !item.felled && Math.hypot(person.x - item.x, person.y - (item.y + 22)) < 65);
-        if (tree) {
-          if (!forestTool) showSceneNotice("Collect the axe or chainsaw from the garage tool rack first.");
-          else { tree.felled = true; tree.logs = 3; showSceneNotice(`${forestTool === "chainsaw" ? "Chainsaw" : "Axe"} used. Tree felled into 3 logs; split them at the log pile.`); }
+        const fallen = pineTrees.find((item) => item.felled && item.logs > 0 && Math.hypot(person.x - item.x, person.y - (item.y + 22)) < 80);
+        const barrowDistance = barrowHere ? distanceBetween(person, forestWheelbarrow) : Infinity;
+        const woodDistance = Math.min(
+          tree ? Math.hypot(person.x - tree.x, person.y - (tree.y + 22)) : Infinity,
+          fallen ? Math.hypot(person.x - fallen.x, person.y - (fallen.y + 22)) : Infinity
+        );
+        if (!forestWheelbarrowPushing && barrowDistance <= forestWheelbarrow.radius && barrowDistance <= woodDistance) {
+          forestWheelbarrowPushing = true;
+          showSceneNotice("You grip the handles. Push it out the yard exit, across the yard and into the garage.");
           return;
         }
-        const fallen = pineTrees.find((item) => item.felled && item.logs > 0 && Math.hypot(person.x - item.x, person.y - (item.y + 22)) < 80);
-        if (fallen || distanceBetween(person, forestLogPile) <= forestLogPile.radius) {
-          const source = fallen ?? pineTrees.find((item) => item.felled && item.logs > 0);
-          if (!source) showSceneNotice("No uncut logs are ready. Fell a pine tree first.");
-          else { source.logs--; forestWheelbarrowLogs++; showSceneNotice(`Log split and loaded (${forestWheelbarrowLogs} logs in wheelbarrow). Take the wheelbarrow to the garage.`); updateSceneHint(); }
+        if (tree) {
+          if (forestTool !== "axe") showSceneNotice("You need the axe from the garage tool rack to fell trees.");
+          else { tree.felled = true; tree.logs = 3; showSceneNotice("Timber! The pine is down in 3 logs. Split each log with the axe."); }
+          return;
+        }
+        if (fallen) {
+          if (forestTool !== "axe") showSceneNotice("Logs can only be split with the axe from the garage tool rack.");
+          else {
+            fallen.logs--;
+            splitLogPile++;
+            showSceneNotice(`Crack! Log split with the axe (${splitLogPile} split logs ready to load).`);
+          }
+          return;
+        }
+        if (forestWheelbarrowPushing) {
+          forestWheelbarrowPushing = false;
+          showSceneNotice("Wheelbarrow parked.");
+          return;
+        }
+        if (nearPile) {
+          showSceneNotice(splitLogPile > 0 ? "Park the wheelbarrow beside the pile, then press E to load it." : "No split logs yet. Fell a pine and split its logs with the axe.");
           return;
         }
       } else if (scene === "orchard") {
@@ -7041,14 +7546,6 @@
       if (!isNight) return;
       sleepRemaining = 0;
       isNight = false;
-      if (woodBinLogs >= 2) {
-        woodBinLogs -= 2;
-        coins += 10;
-        fireEarnedDay = day;
-        showGameNotice("The fireplace ran all day: 2 logs used and 10 coins earned.");
-      } else {
-        showGameNotice("The fireplace needs 2 logs in its wood bin for a full day of heat.");
-      }
       advanceDay();
       const time = performance.now();
       weather = januaryWeather[(day - 1) % januaryWeather.length];
@@ -7176,6 +7673,10 @@
     }
 
     function transitionThroughDoor(nextScene, x, y) {
+      if (forestWheelbarrowPushing && !["forestry", "yard", "garage"].includes(nextScene)) {
+        showSceneNotice("Park the wheelbarrow first. It only fits between the forestry, the yard and the garage.");
+        return;
+      }
       if (riding) {
         mowerScene = nextScene;
         mowerOutside = nextScene !== "garage";
@@ -7367,13 +7868,17 @@
     function interactWithProperty() {
       if (scene === "garage") {
         if (distanceBetween(person, garageToolRack) <= garageToolRack.radius) {
-          forestTool = forestTool === "axe" ? "chainsaw" : "axe";
-          showSceneNotice(`${forestTool === "axe" ? "Axe" : "Chainsaw"} collected from the tool rack.`);
+          if (forestTool === "axe") {
+            forestTool = null;
+            showSceneNotice("Axe hung back on the rack.");
+          } else {
+            forestTool = "axe";
+            showSceneNotice("Axe taken from the rack. Use it in the forestry to fell trees and split logs.");
+          }
           return;
         }
         if (distanceBetween(person, garageWoodRack) <= garageWoodRack.radius) {
-          if (forestWheelbarrowLogs <= 0) showSceneNotice("Bring the forestry wheelbarrow here with split logs.");
-          else { woodBinLogs += forestWheelbarrowLogs; forestWheelbarrowLogs = 0; showSceneNotice(`Logs unloaded into the wood bin (${woodBinLogs} logs).`); updateHud(); }
+          useGarageLogPile();
           return;
         }
         if (!riding && !carDriving && mowerScene === "garage" &&
@@ -7475,7 +7980,7 @@
         return;
       }
 
-      if ((basketHeld || fertilizerHeld || rakeHeld || seedHeld || compostHeld) && distanceBetween(person, mower) <= 58) {
+      if ((basketHeld || fertilizerHeld || rakeHeld || seedHeld || compostHeld || logsHeld > 0 || forestWheelbarrowPushing) && distanceBetween(person, mower) <= 58) {
         showNotice("Set down the basket or garden tool before getting on the mower.");
         return;
       }
@@ -8306,10 +8811,6 @@
             person.y = nextY;
           }
           person.angle = Math.atan2(dy, dx);
-          if (scene === "forestry" && forestWheelbarrowPushing) {
-            forestWheelbarrow.x = Math.max(48, Math.min(sceneCanvas.width - 48, person.x - Math.cos(person.angle) * 38));
-            forestWheelbarrow.y = Math.max(65, Math.min(sceneCanvas.height - 42, person.y - Math.sin(person.angle) * 38));
-          }
           drainEnergy(dt * (basketHeld ? .9 : .65));
         }
         const animalsSheltering = shelterGardenAnimals(dt, timestamp);
@@ -8380,6 +8881,7 @@
           health = Math.min(100, health + dt * 5);
         }
 
+        updateWoodBarrowAndFire(dt);
         if (!isNight) {
           dayRemaining -= dt;
           if (dayRemaining <= 0) beginNight();
@@ -8425,6 +8927,7 @@
       if (pressed && !event.repeat && key === "m") makeBed();
       if (pressed && !event.repeat && key === "z" && scene === "house") startSleeping();
       if (pressed && !event.repeat && key === "h") commandSheepDog();
+      if (pressed && !event.repeat && key === "f") pressFKey();
       if (pressed && !event.repeat && ["1", "2", "3", "4", "5", "6"].includes(key)) takeSeedPacket(key);
       if (pressed && !event.repeat && key === "p") {
         if (state === "playing") pauseGame();

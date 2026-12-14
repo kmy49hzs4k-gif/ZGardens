@@ -579,6 +579,20 @@
     .portal-foot { margin-top: 14px; display: flex; justify-content: space-between; color: #a9b99a; font-size: 11px; }
     @keyframes portalSpin { to { transform: rotate(360deg); } }
     @keyframes portalPulse { 0%, 100% { opacity: .55; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.08); } }
+      .net-panel { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: radial-gradient(circle at center, rgba(28, 60, 44, .92), rgba(8, 14, 12, .96)); }
+    .net-panel[hidden] { display: none; }
+    .net-card { width: min(420px, 92vw); padding: 28px; border-radius: 22px; background: rgba(22, 34, 28, .97); border: 1px solid #5d7f68; box-shadow: 0 0 60px rgba(0, 0, 0, .5); color: #eef2dd; }
+    .net-card h2 { margin: 0 0 4px; font-size: 22px; }
+    .net-card p { margin: 0 0 16px; color: #b6c2a6; font-size: 13px; line-height: 1.45; }
+    .net-card label { display: block; margin: 10px 0 4px; font-size: 12px; font-weight: 700; color: #cdd8b8; }
+    .net-card input, .net-card select { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid #4a5f4f; background: #223228; color: #eef2dd; font: inherit; }
+    .net-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+    .net-actions button, .net-solo { padding: 11px; border-radius: 11px; border: 1px solid #4a5f4f; background: #2c3f33; color: #eef2dd; font: inherit; font-weight: 700; cursor: pointer; }
+    .net-actions button:first-child { background: #d7e27a; color: #1c2b22; border-color: #d7e27a; }
+    .net-solo { width: 100%; margin-top: 10px; background: transparent; font-weight: 600; color: #b6c2a6; }
+    .net-error { min-height: 18px; margin-top: 10px; color: #ffb4a8; font-size: 12px; }
+    .net-badge { position: fixed; left: 12px; bottom: 12px; z-index: 70; padding: 7px 12px; border-radius: 999px; background: rgba(20, 32, 26, .92); border: 1px solid #5d7f68; color: #d7e27a; font-size: 12px; font-weight: 650; }
+    .net-badge[hidden] { display: none; }
   </style>
 </head>
 <body>
@@ -810,6 +824,22 @@
       <div class="portal-foot"><span id="portalPage"></span><span>P or Esc to close</span></div>
     </div>
   </div>
+  <div class="net-panel" id="netPanel" hidden>
+    <div class="net-card">
+      <h2>Zara Gardens · shared farm</h2>
+      <p>Log in to share the farm with your partner: same coins, crops, animals and weather, on two computers. New here? Create an account and pick your character.</p>
+      <label for="netName">Name</label>
+      <input id="netName" autocomplete="username" maxlength="24" />
+      <label for="netPassword">Password</label>
+      <input id="netPassword" type="password" autocomplete="current-password" />
+      <label for="netRole">Character (when creating an account)</label>
+      <select id="netRole"><option value="woman">The woman</option><option value="man">The man</option></select>
+      <div class="net-actions"><button id="netLogin" type="button">Log in</button><button id="netRegister" type="button">Create account</button></div>
+      <button class="net-solo" id="netSolo" type="button">Play solo (no sharing)</button>
+      <div class="net-error" id="netError"></div>
+    </div>
+  </div>
+  <div class="net-badge" id="netBadge" hidden></div>
   <script>
     const canvas = document.querySelector("#yard");
     const ctx = canvas.getContext("2d");
@@ -3163,7 +3193,8 @@
     }
 
     function updateWoodBarrowAndFire(dt) {
-      if (wardrobeStage && (scene !== "house" || distanceBetween(person, wardrobeStation) > wardrobeStation.radius + 90)) wardrobeStage = null;
+      const wardrobeSpot = scene === "house2" ? wardrobeStation2 : wardrobeStation;
+      if (wardrobeStage && ((scene !== "house" && scene !== "house2") || distanceBetween(person, wardrobeSpot) > wardrobeSpot.radius + 90)) wardrobeStage = null;
       if (forestWheelbarrowPushing) {
         if (riding || carDriving || quadRiding) {
           forestWheelbarrowPushing = false;
@@ -3174,6 +3205,7 @@
           forestWheelbarrow.y = Math.max(70, Math.min(600, person.y + Math.sin(person.angle) * 30 + 6));
         }
       }
+      if (net.active && !net.isHost) return;
       if (!fireLit) return;
       fireLogTimer -= dt;
       if (fireLogTimer > 0) return;
@@ -3332,7 +3364,7 @@
       for (let index = 0; index < count; index++) {
         const point = randomCoopPoint({ x: 190, y: 500 }, 150);
         chickens.push({
-          id: chickenCounter++,
+          id: chickenCounter++ + (net.active && net.role === "man" ? 100000 : 0),
           x: point.x,
           y: point.y,
           targetX: point.x,
@@ -3973,6 +4005,7 @@
 
     function updateRobotMower(dt) {
       if (!robotOwned || state !== "playing") return;
+      if (net.active && !net.isHost) return;
       robot.moving = false;
       if (isNight) return;
       if (!robot.running && robot.lastRunDay < day) startRobotRun();
@@ -5359,6 +5392,16 @@
         { name: "Mower Workshop", scene: "shop", shop: 0, x: 550, y: 500 },
         { name: "Garden Centre", scene: "shop", shop: 1, x: 550, y: 500 },
         { name: "Country Store", scene: "shop", shop: 2, x: 550, y: 500 }
+      ],
+      [
+        { name: "2nd house: Lounge", scene: "house2", x: 330, y: 520 },
+        { name: "2nd house: Kitchen", scene: "house2", x: 600, y: 530 },
+        { name: "2nd house: Master bed", scene: "house2", x: 190, y: 262 },
+        { name: "2nd house: Bedroom 2", scene: "house2", x: 700, y: 252 },
+        { name: "2nd house: Study", scene: "house2", x: 940, y: 262 },
+        { name: "2nd house: Bathroom", scene: "house2", x: 470, y: 270 },
+        { name: "2nd house: Hallway", scene: "house2", x: 600, y: 330 },
+        { name: "2nd house: Garage", scene: "house2", x: 900, y: 562 }
       ]
       ];
     }
@@ -5417,6 +5460,803 @@
         const destination = portalPagesList()[portalPage][Number(key) - 1];
         if (destination) portalTravel(destination);
       }
+    }
+
+    // ---------------------------------------------------------------
+    // Second house world and the guy who lives there
+    // ---------------------------------------------------------------
+    let characterKind = "woman";
+    const house2Rooms = {
+      master:   { name: "Master bedroom", x: 68,  y: 92,  w: 272, h: 208 },
+      bathroom: { name: "Bathroom",       x: 352, y: 92,  w: 168, h: 208 },
+      bedroom2: { name: "Bedroom 2",      x: 532, y: 92,  w: 258, h: 208 },
+      study:    { name: "Study",          x: 802, y: 92,  w: 236, h: 208 },
+      hallway:  { name: "Hallway",        x: 68,  y: 312, w: 970, h: 34 },
+      lounge:   { name: "Lounge",         x: 68,  y: 358, w: 362, h: 238 },
+      kitchen:  { name: "Kitchen",        x: 442, y: 358, w: 298, h: 238 },
+      garage:   { name: "Garage",         x: 752, y: 358, w: 286, h: 238 }
+    };
+    const house2Lights = { master: false, bathroom: false, bedroom2: false, study: false, hallway: false, lounge: false, kitchen: false, garage: false };
+    const house2Switches = [
+      { room: "master", x: 262, y: 286 }, { room: "bathroom", x: 472, y: 286 }, { room: "bedroom2", x: 712, y: 286 },
+      { room: "study", x: 972, y: 286 }, { room: "hallway", x: 84, y: 330 }, { room: "lounge", x: 312, y: 372 },
+      { room: "kitchen", x: 652, y: 372 }, { room: "garage", x: 942, y: 372 }
+    ];
+    const house2Bed = { x: 166, y: 190, radius: 86 };
+    const wardrobeStation2 = { x: 302, y: 200, radius: 70 };
+    const house2FrontDoor = { x: 80, y: 330, radius: 56 };
+
+    function h2WallsH(x1, x2, y, thickness, gaps) {
+      const rects = [];
+      let cursor = x1;
+      for (const [gapStart, gapEnd] of gaps) {
+        rects.push({ x: cursor, y, w: gapStart - cursor, h: thickness });
+        cursor = gapEnd;
+      }
+      rects.push({ x: cursor, y, w: x2 - cursor, h: thickness });
+      return rects;
+    }
+
+    const house2Walls = [
+      { x: 56, y: 80, w: 994, h: 12 }, { x: 56, y: 596, w: 994, h: 12 },
+      { x: 56, y: 80, w: 12, h: 528 }, { x: 1038, y: 80, w: 12, h: 528 },
+      ...h2WallsH(68, 1038, 300, 12, [[190, 250], [410, 460], [640, 700], [900, 960]]),
+      ...h2WallsH(68, 1038, 346, 12, [[220, 300], [560, 640], [850, 930]]),
+      { x: 340, y: 92, w: 12, h: 208 }, { x: 520, y: 92, w: 12, h: 208 }, { x: 790, y: 92, w: 12, h: 208 },
+      { x: 430, y: 358, w: 12, h: 82 }, { x: 430, y: 530, w: 12, h: 66 }, { x: 740, y: 358, w: 12, h: 238 }
+    ];
+    const house2Furniture = [
+      { name: "bed", x: 96, y: 104, w: 140, h: 112 }, { name: "table", x: 70, y: 104, w: 24, h: 30 }, { name: "table", x: 242, y: 104, w: 26, h: 30 },
+      { name: "wardrobe", x: 268, y: 98, w: 66, h: 62 }, { name: "dresser", x: 252, y: 238, w: 70, h: 42 },
+      { name: "bath", x: 364, y: 98, w: 148, h: 58 }, { name: "toilet", x: 452, y: 196, w: 40, h: 40 }, { name: "vanity", x: 372, y: 248, w: 62, h: 38 },
+      { name: "bed", x: 548, y: 104, w: 82, h: 112 }, { name: "desk", x: 690, y: 98, w: 92, h: 44 }, { name: "chest", x: 548, y: 244, w: 56, h: 36 },
+      { name: "desk", x: 840, y: 100, w: 140, h: 50 }, { name: "bookshelf", x: 1002, y: 100, w: 30, h: 180 }, { name: "armchair", x: 830, y: 222, w: 50, h: 48 },
+      { name: "tv unit", x: 110, y: 366, w: 140, h: 28 }, { name: "sofa", x: 108, y: 488, w: 172, h: 54 }, { name: "coffee table", x: 140, y: 430, w: 110, h: 34 },
+      { name: "armchair", x: 332, y: 420, w: 50, h: 50 }, { name: "bookshelf", x: 70, y: 398, w: 24, h: 122 }, { name: "plant", x: 384, y: 544, w: 36, h: 36 },
+      { name: "counter", x: 454, y: 556, w: 280, h: 34 }, { name: "fridge", x: 694, y: 366, w: 40, h: 72 }, { name: "table", x: 520, y: 430, w: 140, h: 70 },
+      { name: "car", x: 792, y: 432, w: 168, h: 86 }, { name: "workbench", x: 988, y: 372, w: 44, h: 190 }, { name: "shelves", x: 758, y: 372, w: 26, h: 98 }
+    ];
+    const house2Spots = [
+      { x: 180, y: 410, r: 90, text: "The TV is off. Plenty of time for the lounge sofa." },
+      { x: 194, y: 520, r: 80, text: "A very comfortable sofa." },
+      { x: 700, y: 410, r: 70, text: "The fridge hums. Nothing but cold beer and leftovers." },
+      { x: 560, y: 570, r: 120, text: "A tidy kitchen: stove, sink and a pot of coffee on the counter." },
+      { x: 876, y: 474, r: 110, text: "A sturdy blue station wagon. The keys hang by the door." },
+      { x: 1010, y: 460, r: 90, text: "A workbench covered in tools and half-finished projects." },
+      { x: 910, y: 130, r: 80, text: "The study computer is asleep. Lots of unread email." },
+      { x: 1016, y: 190, r: 80, text: "A wall of well-thumbed books." },
+      { x: 438, y: 128, r: 70, text: "A deep bath. Tempting after a day on the farm." },
+      { x: 736, y: 120, r: 70, text: "Bedroom 2's desk is stacked with notebooks." }
+    ];
+
+    function setCharacter(kind) {
+      characterKind = kind;
+      outfit = kind === "man" ? outfitMan : outfitWoman;
+    }
+
+    function house2Blocked(x, y) {
+      if (x < 80 || x > 1026 || y < 104 || y > 588) return true;
+      for (const wall of house2Walls) {
+        if (x > wall.x - 9 && x < wall.x + wall.w + 9 && y > wall.y - 8 && y < wall.y + wall.h + 10) return true;
+      }
+      for (const item of house2Furniture) {
+        if (x > item.x - 8 && x < item.x + item.w + 8 && y > item.y - 8 && y < item.y + item.h + 10) return true;
+      }
+      return false;
+    }
+
+    function interactWithHouse2() {
+      const switchAt = house2Switches.find((item) => distanceBetween(person, item) <= 40);
+      if (switchAt) {
+        house2Lights[switchAt.room] = !house2Lights[switchAt.room];
+        showSceneNotice(`${house2Rooms[switchAt.room].name} light ${house2Lights[switchAt.room] ? "on" : "off"}.`);
+        return true;
+      }
+      if (distanceBetween(person, wardrobeStation2) <= wardrobeStation2.radius) {
+        if (wardrobeStage) { wardrobeStage = null; showSceneNotice("Wardrobe closed."); } else openWardrobe();
+        return true;
+      }
+      if (distanceBetween(person, house2Bed) <= house2Bed.radius) {
+        showSceneNotice(isNight ? "Press Z to tuck in and sleep." : "A freshly made double bed.");
+        return true;
+      }
+      const spot = house2Spots.find((item) => distanceBetween(person, item) <= item.r);
+      if (spot) { showSceneNotice(spot.text); return true; }
+      return false;
+    }
+
+    function h2Box(targetCtx, x, y, w, h, fill, radius = 4) {
+      targetCtx.fillStyle = "#00000022";
+      targetCtx.beginPath(); targetCtx.roundRect(x + 3, y + 4, w, h, radius); targetCtx.fill();
+      targetCtx.fillStyle = fill;
+      targetCtx.beginPath(); targetCtx.roundRect(x, y, w, h, radius); targetCtx.fill();
+    }
+
+    function h2Planks(targetCtx, room, base, line, step = 16) {
+      targetCtx.fillStyle = base;
+      targetCtx.fillRect(room.x, room.y, room.w, room.h);
+      targetCtx.strokeStyle = line;
+      targetCtx.lineWidth = 1.4;
+      targetCtx.beginPath();
+      for (let y = room.y + step; y < room.y + room.h; y += step) { targetCtx.moveTo(room.x, y); targetCtx.lineTo(room.x + room.w, y); }
+      targetCtx.stroke();
+    }
+
+    function h2Tiles(targetCtx, room, a, b, size = 24) {
+      for (let y = 0; y * size < room.h; y++) {
+        for (let x = 0; x * size < room.w; x++) {
+          targetCtx.fillStyle = (x + y) % 2 ? a : b;
+          targetCtx.fillRect(room.x + x * size, room.y + y * size, Math.min(size, room.w - x * size), Math.min(size, room.h - y * size));
+        }
+      }
+    }
+
+    function drawHouse2World(time) {
+      const t = sceneCtx;
+      const R = house2Rooms;
+      t.fillStyle = "#9a7650";
+      t.fillRect(0, 0, sceneCanvas.width, sceneCanvas.height);
+      h2Planks(t, R.master, "#d9c5b2", "#cbb7a3", 26);
+      h2Planks(t, R.bedroom2, "#c9d4c0", "#bac6b1", 26);
+      h2Planks(t, R.study, "#b9895a", "#a37748", 16);
+      h2Tiles(t, R.bathroom, "#d4e4e8", "#c3d6db", 24);
+      h2Planks(t, R.hallway, "#c99d6a", "#b88b58", 17);
+      h2Planks(t, R.lounge, "#d1a672", "#bf9560", 16);
+      h2Tiles(t, R.kitchen, "#ebe1c8", "#ddd0b0", 28);
+      t.fillStyle = "#a9a69c";
+      t.fillRect(R.garage.x, R.garage.y, R.garage.w, R.garage.h);
+      t.fillStyle = "#8f8c82";
+      t.beginPath(); t.ellipse(870, 540, 38, 14, 0, 0, Math.PI * 2); t.fill();
+      // rugs
+      t.fillStyle = "#a35f6c"; t.beginPath(); t.roundRect(120, 226, 160, 66, 18); t.fill();
+      t.fillStyle = "#8aa6c4"; t.beginPath(); t.roundRect(130, 418, 130, 100, 14); t.fill();
+      t.fillStyle = "#c97a6a"; t.beginPath(); t.roundRect(120, 316, 800, 26, 6); t.fill();
+      t.fillStyle = "#e8c35c"; t.beginPath(); t.ellipse(640, 240, 54, 30, 0, 0, Math.PI * 2); t.fill();
+      t.fillStyle = "#b9d1c4"; t.beginPath(); t.roundRect(870, 176, 76, 40, 8); t.fill();
+      // walls
+      for (const wall of house2Walls) {
+        t.fillStyle = "#7a5a42"; t.fillRect(wall.x, wall.y, wall.w, wall.h);
+        t.fillStyle = "#8d6c52"; t.fillRect(wall.x, wall.y, wall.w, 3);
+      }
+      // doorways: threshold and frame posts
+      for (const [gx, gy] of [[190, 300], [410, 300], [640, 300], [900, 300], [220, 346], [560, 346], [850, 346]]) {
+        const widths = { 190: 60, 410: 50, 640: 60, 900: 60, 220: 80, 560: 80, 850: 80 };
+        const w = widths[gx];
+        t.fillStyle = "#d8c7a4"; t.fillRect(gx, gy, w, 12);
+        t.fillStyle = "#5a4130"; t.fillRect(gx - 3, gy - 2, 3, 16); t.fillRect(gx + w, gy - 2, 3, 16);
+      }
+      t.fillStyle = "#d8c7a4"; t.fillRect(430, 440, 12, 90);
+      // windows along the top wall
+      for (const wx of [150, 420, 640, 900]) {
+        t.fillStyle = "#cfe6f2"; t.fillRect(wx - 28, 82, 56, 8);
+        t.fillStyle = "#6a523c"; t.fillRect(wx - 29, 80, 2, 12); t.fillRect(wx + 27, 80, 2, 12); t.fillRect(wx - 1, 80, 2, 12);
+      }
+      // room labels
+      t.fillStyle = "#4b392b66"; t.font = "bold 15px system-ui"; t.textAlign = "center";
+      const labelSpots = { master: [160, 274], bathroom: [408, 182], bedroom2: [700, 190], study: [944, 262], lounge: [260, 586], kitchen: [591, 382], garage: [895, 382] };
+      for (const [key, [lx, ly]] of Object.entries(labelSpots)) t.fillText(R[key].name.toUpperCase(), lx, ly);
+      t.font = "bold 11px system-ui"; t.fillText("HALLWAY", 560, 333);
+      // master bedroom
+      h2Box(t, 96, 104, 140, 112, "#a8794d", 6);
+      t.fillStyle = "#eee7da"; t.beginPath(); t.roundRect(102, 110, 128, 100, 5); t.fill();
+      t.fillStyle = "#fffaf0"; t.beginPath(); t.roundRect(108, 114, 56, 26, 8); t.roundRect(168, 114, 56, 26, 8); t.fill();
+      t.fillStyle = sleepRemaining > 0 && scene === "house2" ? "#5d7f9e" : "#5d7f9e"; t.beginPath(); t.roundRect(102, 146, 128, 64, [0, 0, 5, 5]); t.fill();
+      if (sleepRemaining > 0) {
+        t.fillStyle = "#e0b48d"; t.beginPath(); t.arc(136, 128, 9, 0, Math.PI * 2); t.fill();
+        t.fillStyle = "#4b3626"; t.beginPath(); t.arc(136, 124, 9, Math.PI, Math.PI * 2); t.fill();
+        t.fillStyle = "#f4f6e9"; t.font = "bold 13px system-ui"; t.fillText("z", 168 + ((time / 500) % 2) * 6, 112 - ((time / 400) % 1) * 12);
+      }
+      h2Box(t, 70, 104, 24, 30, "#8a6a45", 3); h2Box(t, 242, 104, 26, 30, "#8a6a45", 3);
+      t.fillStyle = "#f2d37a"; t.beginPath(); t.arc(82, 114, 5, 0, Math.PI * 2); t.arc(255, 114, 5, 0, Math.PI * 2); t.fill();
+      h2Box(t, 268, 98, 66, 62, "#7a5a3a", 4);
+      t.strokeStyle = "#5a402a"; t.lineWidth = 1.6; t.beginPath(); t.moveTo(301, 98); t.lineTo(301, 160); t.stroke();
+      t.fillStyle = "#f4efdc"; t.font = "bold 8px system-ui"; t.fillText("WARDROBE", 301, 176);
+      h2Box(t, 252, 238, 70, 42, "#9a7650", 4);
+      // bathroom
+      h2Box(t, 364, 98, 148, 58, "#f4f6f4", 14);
+      t.fillStyle = "#bfe0ee"; t.beginPath(); t.roundRect(372, 105, 132, 44, 12); t.fill();
+      t.fillStyle = "#8aa7b4"; t.beginPath(); t.arc(386, 127, 4, 0, Math.PI * 2); t.fill();
+      h2Box(t, 452, 196, 40, 40, "#f4f6f4", 10);
+      t.fillStyle = "#e6ece8"; t.beginPath(); t.ellipse(472, 220, 11, 14, 0, 0, Math.PI * 2); t.fill();
+      h2Box(t, 372, 248, 62, 38, "#9a7650", 4);
+      t.fillStyle = "#f4f6f4"; t.beginPath(); t.ellipse(403, 267, 17, 11, 0, 0, Math.PI * 2); t.fill();
+      t.fillStyle = "#9db0b8"; t.beginPath(); t.arc(403, 267, 3, 0, Math.PI * 2); t.fill();
+      // bedroom 2
+      h2Box(t, 548, 104, 82, 112, "#6f8f5c", 6);
+      t.fillStyle = "#f0ead8"; t.beginPath(); t.roundRect(553, 109, 72, 102, 5); t.fill();
+      t.fillStyle = "#fffaf0"; t.beginPath(); t.roundRect(558, 113, 62, 24, 8); t.fill();
+      t.fillStyle = "#d98b5a"; t.beginPath(); t.roundRect(553, 144, 72, 67, [0, 0, 5, 5]); t.fill();
+      h2Box(t, 690, 98, 92, 44, "#a8794d", 4);
+      t.fillStyle = "#24303a"; t.fillRect(722, 102, 30, 18); t.fillStyle = "#6fc0d8"; t.fillRect(724, 104, 26, 14);
+      t.fillStyle = "#4d3b2a"; t.beginPath(); t.arc(736, 160, 13, 0, Math.PI * 2); t.fill();
+      h2Box(t, 548, 244, 56, 36, "#8a6a45", 4);
+      // study
+      h2Box(t, 840, 100, 140, 50, "#6a4a30", 4);
+      t.fillStyle = "#1e262c"; t.fillRect(880, 104, 40, 24); t.fillStyle = "#5fb6d6"; t.fillRect(883, 107, 34, 18);
+      t.fillStyle = "#d8d2c2"; t.fillRect(884, 132, 32, 8);
+      t.fillStyle = "#3b2f26"; t.beginPath(); t.arc(900, 172, 15, 0, Math.PI * 2); t.fill();
+      h2Box(t, 1002, 100, 30, 180, "#6a4a30", 3);
+      ["#c9503f", "#4f7fb0", "#e0b64a", "#5f9a6a", "#8a5fb0", "#c97a3f"].forEach((color, index) => {
+        for (let book = 0; book < 3; book++) { t.fillStyle = color; t.fillRect(1006 + (book * 7) % 20, 106 + index * 29 + book * 9, 18, 7); }
+      });
+      h2Box(t, 830, 222, 50, 48, "#4f6f8a", 10);
+      // lounge
+      h2Box(t, 110, 366, 140, 28, "#4a3a2e", 4);
+      t.fillStyle = "#171d22"; t.fillRect(138, 369, 84, 17); t.fillStyle = "#7fb0c4"; t.fillRect(141, 372, 78, 11);
+      h2Box(t, 108, 488, 172, 54, "#5f7f98", 12);
+      t.fillStyle = "#6e8fa8"; t.beginPath(); t.roundRect(116, 494, 74, 42, 8); t.roundRect(196, 494, 74, 42, 8); t.fill();
+      h2Box(t, 140, 430, 110, 34, "#8a6a45", 6);
+      t.fillStyle = "#f4efdc"; t.beginPath(); t.roundRect(160, 438, 26, 16, 3); t.fill();
+      h2Box(t, 332, 420, 50, 50, "#b86f4f", 12);
+      h2Box(t, 70, 398, 24, 122, "#6a4a30", 3);
+      ["#c9503f", "#4f7fb0", "#e0b64a", "#5f9a6a", "#8a5fb0"].forEach((color, index) => { t.fillStyle = color; t.fillRect(73, 404 + index * 22, 18, 17); });
+      h2Box(t, 384, 544, 36, 36, "#8a6a45", 6);
+      t.fillStyle = "#4f9a4a"; t.beginPath(); t.arc(402, 560, 14, 0, Math.PI * 2); t.fill();
+      t.fillStyle = "#6fb866"; t.beginPath(); t.arc(398, 556, 8, 0, Math.PI * 2); t.fill();
+      // kitchen
+      h2Box(t, 454, 556, 280, 34, "#d9d4c8", 3);
+      t.fillStyle = "#9fc7d6"; t.beginPath(); t.roundRect(480, 562, 50, 22, 5); t.fill();
+      t.fillStyle = "#3b3f44"; t.beginPath(); t.roundRect(600, 560, 70, 26, 3); t.fill();
+      t.fillStyle = "#c8ccd0"; for (const [bx, by] of [[615, 568], [632, 568], [649, 568], [660, 576]]) { t.beginPath(); t.arc(bx, by + 2, 5, 0, Math.PI * 2); t.fill(); }
+      h2Box(t, 694, 366, 40, 72, "#eef2f0", 4);
+      t.strokeStyle = "#aab3b0"; t.lineWidth = 2; t.beginPath(); t.moveTo(698, 392); t.lineTo(698, 410); t.stroke();
+      h2Box(t, 520, 430, 140, 70, "#8a6a45", 8);
+      for (const [cx, cy] of [[548, 416], [632, 416], [548, 514], [632, 514]]) { t.fillStyle = "#b8895a"; t.beginPath(); t.arc(cx, cy, 11, 0, Math.PI * 2); t.fill(); }
+      t.fillStyle = "#f4efdc"; t.beginPath(); t.arc(590, 465, 14, 0, Math.PI * 2); t.fill();
+      // garage: car, workbench, shelves, roller door
+      h2Box(t, 792, 432, 168, 86, "#2f6fa3", 22);
+      t.fillStyle = "#8fc3df"; t.beginPath(); t.roundRect(836, 442, 70, 66, 10); t.fill();
+      t.fillStyle = "#245a86"; t.beginPath(); t.roundRect(844, 449, 54, 52, 8); t.fill();
+      t.fillStyle = "#fff3b0"; t.fillRect(953, 440, 6, 14); t.fillRect(953, 496, 6, 14);
+      t.fillStyle = "#c9503f"; t.fillRect(793, 440, 5, 14); t.fillRect(793, 496, 5, 14);
+      t.fillStyle = "#1f2428"; for (const [wx, wy] of [[820, 428], [930, 428], [820, 514], [930, 514]]) { t.beginPath(); t.roundRect(wx - 16, wy - 3, 32, 9, 3); t.fill(); }
+      h2Box(t, 988, 372, 44, 190, "#7a5a3a", 3);
+      t.fillStyle = "#c9503f"; t.fillRect(994, 388, 30, 16); t.fillStyle = "#8aa6c4"; t.fillRect(994, 420, 30, 12);
+      t.fillStyle = "#4a4f55"; t.fillRect(996, 458, 26, 8); t.fillStyle = "#d9b655"; t.fillRect(996, 490, 26, 20);
+      h2Box(t, 758, 372, 26, 98, "#6a4a30", 3);
+      for (let shelf = 0; shelf < 4; shelf++) { t.fillStyle = ["#c9503f", "#4f7fb0", "#e0b64a", "#5f9a6a"][shelf]; t.fillRect(762, 378 + shelf * 22, 18, 14); }
+      t.fillStyle = "#b8b4a8"; t.fillRect(796, 592, 200, 4);
+      t.fillStyle = "#e8e4d8";
+      for (let panel = 0; panel < 4; panel++) { t.fillRect(796, 566 + panel * 7, 200, 5); }
+      // front door (opens the portal)
+      t.fillStyle = "#5a3f8a"; t.fillRect(56, 316, 12, 28);
+      const glow = t.createRadialGradient(70, 330, 2, 70, 330, 46);
+      glow.addColorStop(0, `rgba(190, 160, 255, ${.45 + Math.sin(time / 400) * .15})`); glow.addColorStop(1, "rgba(190, 160, 255, 0)");
+      t.fillStyle = glow; t.fillRect(56, 286, 90, 90);
+      t.fillStyle = "#f4efdc"; t.font = "bold 8px system-ui"; t.textAlign = "left"; t.fillText("FRONT DOOR · Y", 72, 306);
+      t.textAlign = "center";
+      // light switches
+      for (const sw of house2Switches) {
+        t.fillStyle = "#f4efdc"; t.beginPath(); t.roundRect(sw.x - 5, sw.y - 8, 10, 16, 2); t.fill();
+        t.fillStyle = house2Lights[sw.room] ? "#f2c34a" : "#8a8f8a"; t.fillRect(sw.x - 2, sw.y - (house2Lights[sw.room] ? 6 : 0), 4, 6);
+      }
+      drawSceneVehicles();
+      drawScenePerson();
+      drawDroppedBasket(t, "house2");
+      drawScenePrompt();
+    }
+
+    function drawHouse2Lights(targetCtx, width, height) {
+      targetCtx.save();
+      targetCtx.globalCompositeOperation = "screen";
+      for (const [key, room] of Object.entries(house2Rooms)) {
+        if (!house2Lights[key]) continue;
+        targetCtx.fillStyle = "rgba(255, 227, 170, 0.58)";
+        targetCtx.fillRect(room.x, room.y, room.w, room.h);
+        const glow = targetCtx.createRadialGradient(room.x + room.w / 2, room.y + room.h / 2, 8, room.x + room.w / 2, room.y + room.h / 2, Math.max(room.w, room.h) * .7);
+        glow.addColorStop(0, "rgba(255, 207, 123, 0.22)");
+        glow.addColorStop(1, "rgba(255, 207, 123, 0)");
+        targetCtx.fillStyle = glow;
+        targetCtx.fillRect(0, 0, width, height);
+      }
+      targetCtx.restore();
+    }
+
+    function drawStandingMan(targetCtx, shadowColor, look) {
+      const top = outfitTops[look.top];
+      const pants = outfitPants[look.pants];
+      const skin = "#e0b48d";
+      targetCtx.save();
+      targetCtx.fillStyle = shadowColor;
+      targetCtx.beginPath(); targetCtx.ellipse(0, 11, 12, 5, 0, 0, Math.PI * 2); targetCtx.fill();
+      targetCtx.lineCap = "round";
+      targetCtx.lineWidth = 4.8;
+      targetCtx.strokeStyle = pants.color;
+      targetCtx.beginPath();
+      if (pants.shorts) { targetCtx.moveTo(-4, 5); targetCtx.lineTo(-5, 8.5); targetCtx.moveTo(4, 5); targetCtx.lineTo(5, 8.5); }
+      else { targetCtx.moveTo(-4, 5); targetCtx.lineTo(-6, 12); targetCtx.moveTo(4, 5); targetCtx.lineTo(6, 12); }
+      targetCtx.stroke();
+      if (pants.shorts) {
+        targetCtx.strokeStyle = skin; targetCtx.lineWidth = 3.8;
+        targetCtx.beginPath(); targetCtx.moveTo(-5, 8.5); targetCtx.lineTo(-6, 12.5); targetCtx.moveTo(5, 8.5); targetCtx.lineTo(6, 12.5); targetCtx.stroke();
+      }
+      targetCtx.fillStyle = "#2b2622";
+      targetCtx.beginPath(); targetCtx.ellipse(-6.6, 12.6, 3.4, 1.9, 0, 0, Math.PI * 2); targetCtx.ellipse(6.6, 12.6, 3.4, 1.9, 0, 0, Math.PI * 2); targetCtx.fill();
+      targetCtx.strokeStyle = top.color; targetCtx.lineWidth = 5.4;
+      targetCtx.beginPath(); targetCtx.moveTo(-7.5, -4); targetCtx.lineTo(-10.5, 1); targetCtx.moveTo(7.5, -4); targetCtx.lineTo(10.5, 1); targetCtx.stroke();
+      targetCtx.strokeStyle = skin; targetCtx.lineWidth = 3.2;
+      targetCtx.beginPath(); targetCtx.moveTo(-10.5, 1); targetCtx.lineTo(-11.4, 5); targetCtx.moveTo(10.5, 1); targetCtx.lineTo(11.4, 5); targetCtx.stroke();
+      if (top.hood) { targetCtx.fillStyle = top.trim; targetCtx.beginPath(); targetCtx.ellipse(0, -7, 9, 4.5, 0, 0, Math.PI * 2); targetCtx.fill(); }
+      targetCtx.fillStyle = top.color;
+      targetCtx.beginPath();
+      targetCtx.moveTo(-8, -7); targetCtx.quadraticCurveTo(0, -9.5, 8, -7);
+      targetCtx.lineTo(6.6, 7); targetCtx.lineTo(-6.6, 7); targetCtx.closePath(); targetCtx.fill();
+      if (top.stripes) { targetCtx.fillStyle = top.trim; for (let stripe = 0; stripe < 3; stripe++) targetCtx.fillRect(-7, -4 + stripe * 4.2, 14, 1.7); }
+      else { targetCtx.strokeStyle = top.trim; targetCtx.lineWidth = 1; targetCtx.beginPath(); targetCtx.moveTo(0, top.collar ? -3 : -5); targetCtx.lineTo(0, 5); targetCtx.stroke(); }
+      if (top.collar) {
+        targetCtx.fillStyle = top.trim; targetCtx.beginPath();
+        targetCtx.moveTo(-4.4, -7.8); targetCtx.lineTo(0, -3.4); targetCtx.lineTo(-1.2, -8.6);
+        targetCtx.moveTo(4.4, -7.8); targetCtx.lineTo(0, -3.4); targetCtx.lineTo(1.2, -8.6); targetCtx.fill();
+      }
+      targetCtx.fillStyle = skin; targetCtx.beginPath(); targetCtx.arc(0, -12.4, 6.1, 0, Math.PI * 2); targetCtx.fill();
+      targetCtx.fillStyle = "#4b3626"; // short dark hair and sideburns
+      targetCtx.beginPath(); targetCtx.arc(0, -14, 6.6, Math.PI * 1.04, Math.PI * 1.96); targetCtx.lineTo(5.4, -11.4); targetCtx.quadraticCurveTo(0, -15.2, -5.6, -11.2); targetCtx.closePath(); targetCtx.fill();
+      targetCtx.fillRect(-6.5, -13, 1.8, 4); targetCtx.fillRect(4.7, -13, 1.8, 4);
+      targetCtx.fillStyle = "#6a5240aa"; // stubble
+      targetCtx.beginPath(); targetCtx.arc(0, -11.4, 6, .2 * Math.PI, .8 * Math.PI); targetCtx.arc(0, -9.4, 4.2, .8 * Math.PI, .2 * Math.PI, true); targetCtx.fill();
+      targetCtx.fillStyle = "#2f2621";
+      targetCtx.beginPath(); targetCtx.arc(-2.3, -12.2, .9, 0, Math.PI * 2); targetCtx.arc(2.3, -12.2, .9, 0, Math.PI * 2); targetCtx.fill();
+      targetCtx.strokeStyle = "#3a2c22"; targetCtx.lineWidth = 1;
+      targetCtx.beginPath(); targetCtx.moveTo(-3.6, -13.8); targetCtx.lineTo(-1.2, -13.6); targetCtx.moveTo(3.6, -13.8); targetCtx.lineTo(1.2, -13.6); targetCtx.stroke();
+      targetCtx.lineWidth = .8; targetCtx.beginPath(); targetCtx.moveTo(-1.6, -9.4); targetCtx.lineTo(1.6, -9.4); targetCtx.stroke();
+      targetCtx.restore();
+    }
+
+    // ---------------------------------------------------------------
+    // Online co-op: accounts, shared farm state, clock and partner avatar
+    // ---------------------------------------------------------------
+    const net = {
+      active: false, ws: null, name: "", role: "woman", isHost: true, ready: false,
+      serverDay: 1, partner: { name: null, role: null, online: false },
+      remote: null, registry: null, mirror: {}, creds: null, reconnectTimer: null,
+      lastPresence: 0, lastSync: 0, lastOutfit: ""
+    };
+    const netPanel = document.querySelector("#netPanel");
+    const netNameInput = document.querySelector("#netName");
+    const netPasswordInput = document.querySelector("#netPassword");
+    const netRoleSelect = document.querySelector("#netRole");
+    const netErrorEl = document.querySelector("#netError");
+    const netBadge = document.querySelector("#netBadge");
+
+    const netClone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+
+    function assignDeep(target, source) {
+      for (const key of Object.keys(source)) {
+        const incoming = source[key];
+        if (incoming && typeof incoming === "object" && !Array.isArray(incoming) && target[key] && typeof target[key] === "object" && !Array.isArray(target[key])) {
+          assignDeep(target[key], incoming);
+        } else if (Array.isArray(incoming) && Array.isArray(target[key])) {
+          replaceArrayInPlace(target[key], incoming);
+        } else {
+          target[key] = netClone(incoming);
+        }
+      }
+      for (const key of Object.keys(target)) if (!(key in source) && typeof target[key] !== "function") delete target[key];
+    }
+
+    function replaceArrayInPlace(target, source) {
+      for (let index = 0; index < source.length; index++) {
+        const incoming = source[index];
+        if (incoming && typeof incoming === "object" && !Array.isArray(incoming) && target[index] && typeof target[index] === "object" && !Array.isArray(target[index])) {
+          assignDeep(target[index], incoming);
+        } else if (Array.isArray(incoming) && Array.isArray(target[index])) {
+          replaceArrayInPlace(target[index], incoming);
+        } else {
+          target[index] = netClone(incoming);
+        }
+      }
+      target.length = source.length;
+    }
+
+    function makeChicken(id, bornDay, fedDay, variant) {
+      const point = randomCoopPoint({ x: 190, y: 500 }, 150);
+      return {
+        id, x: point.x, y: point.y, targetX: point.x, targetY: point.y, facing: Math.random() < .5 ? -1 : 1,
+        bornDay, fedDay, behavior: "pecking", actionAt: performance.now() + 500, eatUntil: 0,
+        stepPhase: Math.random() * 6, peckPhase: Math.random() * 6, variant
+      };
+    }
+
+    function buildSyncRegistry() {
+      const value = (key, get, set) => ({ key, kind: "value", get, set });
+      const object = (key, target) => value(key, () => target, (v) => assignDeep(target, v));
+      const list = (key, target) => value(key, () => target, (v) => replaceArrayInPlace(target, v));
+      const variable = (key, get, set) => value(key, get, set);
+      const counter = (key, get, set, min = -Infinity, max = Infinity) =>
+        ({ key, kind: "counter", get, set: (v) => set(Math.max(min, Math.min(max, v))) });
+      const typed = (key, get) => ({ key, kind: "typed", get });
+      return [
+        counter("coins", () => coins, (v) => { coins = v; }, 0),
+        counter("woodBinLogs", () => woodBinLogs, (v) => { woodBinLogs = v; }, 0),
+        counter("forestWheelbarrowLogs", () => forestWheelbarrowLogs, (v) => { forestWheelbarrowLogs = v; }, 0),
+        counter("splitLogPile", () => splitLogPile, (v) => { splitLogPile = v; }, 0),
+        counter("garageLogs", () => garageLogs, (v) => { garageLogs = v; }, 0),
+        counter("fertilizerInShed", () => fertilizerInShed, (v) => { fertilizerInShed = v; }, 0),
+        counter("teaBags", () => teaBags, (v) => { teaBags = v; }, 0),
+        counter("coffeeServings", () => coffeeServings, (v) => { coffeeServings = v; }, 0),
+        counter("grainSacks", () => grainSacks, (v) => { grainSacks = v; }, 0),
+        counter("cowMilk", () => cowMilk, (v) => { cowMilk = v; }, 0),
+        counter("pineSeedlings", () => pineSeedlings, (v) => { pineSeedlings = v; }, 0),
+        counter("hayShedBales", () => hayShedBales, (v) => { hayShedBales = v; }, 0),
+        counter("cowFeederBales", () => cowFeederBales, (v) => { cowFeederBales = v; }, 0),
+        counter("sheepFeederBales", () => sheepFeederBales, (v) => { sheepFeederBales = v; }, 0),
+        counter("trailerBales", () => trailer.bales, (v) => { trailer.bales = v; }, 0),
+        counter("compostWheelbarrows", () => compostWheelbarrows, (v) => { compostWheelbarrows = v; }, 0),
+        counter("wheelbarrowApples", () => wheelbarrowApples, (v) => { wheelbarrowApples = v; }, 0),
+        counter("clippings", () => clippings, (v) => { clippings = v; }, 0),
+        counter("fuel", () => fuel, (v) => { fuel = v; }, 0, 100),
+        list("gardenBeds", gardenBeds),
+        list("tunnelBeds", tunnelBeds),
+        list("tunnelProduce", tunnelProduce),
+        object("gardenHarvests", gardenHarvests),
+        list("orchardTrees", orchardTrees),
+        list("flowerBeds", flowerBeds),
+        list("pineTrees", pineTrees),
+        list("hayBales", hayBales),
+        list("coopEggs", coopEggs),
+        object("houseLights", houseLights),
+        object("house2Lights", house2Lights),
+        variable("houseDoorsOpen", () => houseDoorsOpen, (v) => { houseDoorsOpen = v; }),
+        variable("toolShedOpen", () => toolShedOpen, (v) => { toolShedOpen = v; }),
+        variable("fireLit", () => fireLit, (v) => { fireLit = v; }),
+        variable("fireLogTimer", () => fireLogTimer, (v) => { fireLogTimer = v; }),
+        variable("bedMade", () => bedMade, (v) => { bedMade = v; }),
+        variable("lastMowRewardDay", () => lastMowRewardDay, (v) => { lastMowRewardDay = v; }),
+        variable("catcherUpgradeOwned", () => catcherUpgradeOwned, (v) => { catcherUpgradeOwned = v; }),
+        variable("mowerUpgradeOwned", () => mowerUpgradeOwned, (v) => { mowerUpgradeOwned = v; }),
+        variable("mowerSizeMultiplier", () => mowerSizeMultiplier, (v) => { mowerSizeMultiplier = v; }),
+        variable("mowerRadius", () => mowerRadius, (v) => { mowerRadius = v; }),
+        variable("clippingCapacity", () => clippingCapacity, (v) => { clippingCapacity = v; }),
+        variable("catcherAttached", () => catcherAttached, (v) => { catcherAttached = v; }),
+        object("catcherPosition", catcherPosition),
+        variable("robotOwned", () => robotOwned, (v) => { robotOwned = v; if (v && !robot.route.length) buildRobotRoute(); }),
+        value("robot",
+          () => ({ x: robot.x, y: robot.y, angle: robot.angle, running: robot.running, returning: robot.returning, index: robot.index, lastRunDay: robot.lastRunDay, moving: robot.moving }),
+          (v) => { Object.assign(robot, v); if (robotOwned && !robot.route.length) buildRobotRoute(); }),
+        object("mower", mower),
+        variable("mowerScene", () => mowerScene, (v) => { mowerScene = v; }),
+        variable("mowerOutside", () => mowerOutside, (v) => { mowerOutside = v; }),
+        object("corvette", corvette),
+        variable("corvetteScene", () => corvetteScene, (v) => { corvetteScene = v; }),
+        object("quad", quad),
+        object("tractor", tractor),
+        value("trailer",
+          () => ({ x: trailer.x, y: trailer.y, dir: trailer.dir, hitched: trailer.hitched, scene: trailer.scene }),
+          (v) => { Object.assign(trailer, v); }),
+        variable("tractorScene", () => tractorScene, (v) => { tractorScene = v; }),
+        variable("forksBale", () => forksBale, (v) => { forksBale = v; }),
+        variable("hayCutProgress", () => hayCutProgress, (v) => { hayCutProgress = v; }),
+        object("forestWheelbarrow", forestWheelbarrow),
+        variable("forestWheelbarrowScene", () => forestWheelbarrowScene, (v) => { forestWheelbarrowScene = v; }),
+        variable("cowsFedLast", () => cowsFedLast, (v) => { cowsFedLast = v; }),
+        variable("sheepFedLast", () => sheepFedLast, (v) => { sheepFedLast = v; }),
+        value("chickens",
+          () => chickens.map((chicken) => ({ id: chicken.id, bornDay: chicken.bornDay, fedDay: chicken.fedDay, variant: chicken.variant })),
+          (incoming) => {
+            const ids = new Set(incoming.map((item) => item.id));
+            for (let index = chickens.length - 1; index >= 0; index--) if (!ids.has(chickens[index].id)) chickens.splice(index, 1);
+            for (const item of incoming) {
+              const existing = chickens.find((chicken) => chicken.id === item.id);
+              if (existing) { existing.bornDay = item.bornDay; existing.fedDay = item.fedDay; }
+              else chickens.push(makeChicken(item.id, item.bornDay, item.fedDay, item.variant));
+            }
+          }),
+        value("paddockSheep",
+          () => paddockSheep.map((sheep) => ({ shorn: sheep.shorn === true, woolDays: sheep.woolDays || 0, shearedDay: sheep.shearedDay || 0 })),
+          (incoming) => incoming.forEach((item, index) => { if (paddockSheep[index]) Object.assign(paddockSheep[index], item); })),
+        typed("mowed", () => mowed),
+        typed("grassLastMowedDay", () => grassLastMowedDay),
+        typed("hayCut", () => hayCut)
+      ];
+    }
+
+    function netDiff(before, after, path, ops, key) {
+      if (before === after) return;
+      const isObject = (item) => item !== null && typeof item === "object";
+      if (isObject(before) && isObject(after) && Array.isArray(before) === Array.isArray(after)) {
+        if (Array.isArray(after)) {
+          if (before.length !== after.length) { ops.push({ k: key, p: path, v: after }); return; }
+          for (let index = 0; index < after.length; index++) netDiff(before[index], after[index], path.concat(index), ops, key);
+        } else {
+          for (const name of Object.keys(after)) netDiff(before[name], after[name], path.concat(name), ops, key);
+          for (const name of Object.keys(before)) if (!(name in after)) ops.push({ k: key, p: path.concat(name), del: true });
+        }
+        return;
+      }
+      ops.push({ k: key, p: path, v: after });
+    }
+
+    function netSend(message) {
+      if (net.ws && net.ws.readyState === 1) net.ws.send(JSON.stringify(message));
+    }
+
+    function netFlushEntry(entry, ops) {
+      if (entry.kind === "counter") {
+        const current = entry.get();
+        const before = net.mirror[entry.key];
+        if (before === undefined) { net.mirror[entry.key] = current; return; }
+        if (current !== before) { ops.push({ k: entry.key, c: current - before }); net.mirror[entry.key] = current; }
+      } else if (entry.kind === "typed") {
+        const array = entry.get();
+        const before = net.mirror[entry.key] || (net.mirror[entry.key] = Array.from(array));
+        const indexes = [];
+        const values = [];
+        for (let index = 0; index < array.length; index++) {
+          if (array[index] !== before[index]) { indexes.push(index); values.push(array[index]); before[index] = array[index]; }
+        }
+        if (indexes.length) ops.push({ k: entry.key, ta: { i: indexes, v: values } });
+      } else {
+        const current = netClone(entry.get());
+        const before = net.mirror[entry.key];
+        if (before === undefined) { ops.push({ k: entry.key, p: [], v: current }); net.mirror[entry.key] = current; return; }
+        const found = [];
+        netDiff(before, current, [], found, entry.key);
+        if (found.length) { ops.push(...found); net.mirror[entry.key] = current; }
+      }
+    }
+
+    function netSyncTick() {
+      if (!net.ready) return;
+      const ops = [];
+      for (const entry of net.registry) netFlushEntry(entry, ops);
+      if (ops.length) netSend({ t: "ops", ops });
+    }
+
+    function netApplyOps(ops, canonical) {
+      const byKey = new Map();
+      for (const op of ops) {
+        if (!byKey.has(op.k)) byKey.set(op.k, []);
+        byKey.get(op.k).push(op);
+      }
+      for (const [key, keyOps] of byKey) {
+        const entry = net.registry.find((item) => item.key === key);
+        if (!entry) continue;
+        const outgoing = [];
+        netFlushEntry(entry, outgoing);
+        if (outgoing.length) netSend({ t: "ops", ops: outgoing });
+        if (entry.kind === "counter") {
+          for (const op of keyOps) if (typeof op.c === "number") entry.set(entry.get() + op.c);
+          net.mirror[key] = entry.get();
+        } else if (entry.kind === "typed") {
+          const array = entry.get();
+          const before = net.mirror[key] || (net.mirror[key] = Array.from(array));
+          for (const op of keyOps) {
+            if (!op.ta) continue;
+            for (let index = 0; index < op.ta.i.length; index++) { array[op.ta.i[index]] = op.ta.v[index]; before[op.ta.i[index]] = op.ta.v[index]; }
+          }
+        } else {
+          let current = net.mirror[key];
+          for (const op of keyOps) {
+            if (!op.p || op.p.length === 0) { current = op.del ? undefined : netClone(op.v); continue; }
+            if (current === undefined || current === null) current = typeof op.p[0] === "number" ? [] : {};
+            let node = current;
+            for (let step = 0; step < op.p.length - 1; step++) {
+              if (node[op.p[step]] === undefined || node[op.p[step]] === null) node[op.p[step]] = typeof op.p[step + 1] === "number" ? [] : {};
+              node = node[op.p[step]];
+            }
+            const last = op.p[op.p.length - 1];
+            if (op.del) { if (Array.isArray(node)) node.splice(last, 1); else delete node[last]; }
+            else node[last] = netClone(op.v);
+          }
+          if (current !== undefined) entry.set(netClone(current));
+          net.mirror[key] = netClone(entry.get());
+        }
+      }
+    }
+
+    function netAdoptWorld(snapshot) {
+      for (const entry of net.registry) {
+        if (entry.kind === "counter") {
+          if (snapshot.counters[entry.key] !== undefined) { entry.set(snapshot.counters[entry.key]); net.mirror[entry.key] = entry.get(); }
+          else net.mirror[entry.key] = undefined;
+        } else if (entry.kind === "typed") {
+          const array = entry.get();
+          const stored = snapshot.typed[entry.key];
+          if (stored) for (let index = 0; index < array.length; index++) array[index] = stored[index] ?? 0;
+          net.mirror[entry.key] = Array.from(array);
+        } else if (snapshot.values[entry.key] !== undefined) {
+          entry.set(netClone(snapshot.values[entry.key]));
+          net.mirror[entry.key] = netClone(entry.get());
+        } else {
+          net.mirror[entry.key] = undefined;
+        }
+      }
+    }
+
+    function netInitialUpload() {
+      const values = {};
+      const counters = {};
+      const typedData = {};
+      for (const entry of net.registry) {
+        if (entry.kind === "counter") { counters[entry.key] = entry.get(); net.mirror[entry.key] = entry.get(); }
+        else if (entry.kind === "typed") { typedData[entry.key] = Array.from(entry.get()); net.mirror[entry.key] = Array.from(entry.get()); }
+        else { values[entry.key] = netClone(entry.get()); net.mirror[entry.key] = netClone(entry.get()); }
+      }
+      netSend({ t: "init", values, counters, typed: typedData });
+    }
+
+    function netAdoptClock(clock) {
+      net.serverDay = clock.day;
+      if (clock.day > day) {
+        day = clock.day;
+        weather = januaryWeather[(day - 1) % januaryWeather.length];
+        previousWeather = weather;
+      }
+      dayRemaining = clock.dayRemaining;
+      if (clock.isNight && !isNight) { dayRemaining = 0; beginNight(); }
+    }
+
+    function netOnClock(clock) {
+      net.serverDay = clock.day;
+      if (clock.day > day) { applyNewDayLocally(clock.day); return; }
+      if (clock.day === day) {
+        if (!clock.isNight && Math.abs(dayRemaining - clock.dayRemaining) > 1.5) dayRemaining = clock.dayRemaining;
+        if (clock.isNight && !isNight) { dayRemaining = 0; beginNight(); }
+      }
+    }
+
+    function netRoleLabel(role) { return role === "man" ? "he" : "she"; }
+
+    function updateNetBadge() {
+      if (!net.active) { netBadge.hidden = true; return; }
+      netBadge.hidden = false;
+      if (!net.partner.name) netBadge.textContent = `● Online as ${net.name} · waiting for your partner to create an account`;
+      else if (!net.partner.online) netBadge.textContent = `● Online as ${net.name} · ${net.partner.name} is offline`;
+      else {
+        const where = net.remote ? ` · in the ${sceneDisplayName(net.remote.scene)}` : "";
+        netBadge.textContent = `● Online as ${net.name} · ${net.partner.name} is here${where}`;
+      }
+    }
+
+    function sceneDisplayName(sceneName) {
+      return ({ yard: "backyard", house: "house", house2: "second house", garage: "garage", garden: "kitchen garden", tunnel: "tunnel house",
+        orchard: "orchard", paddock: "sheep paddock", coop: "coop paddock", cows: "cow paddock", hay: "hay meadow", forestry: "forestry",
+        driveway: "driveway", shop: "shops" })[sceneName] || sceneName;
+    }
+
+    function netPresenceTick(now) {
+      if (!net.ready || now - net.lastPresence < 100) return;
+      net.lastPresence = now;
+      const mode = riding ? "mower" : carDriving ? "car" : quadRiding ? "quad" : tractorDriving ? "tractor" : "walk";
+      netSend({
+        t: "presence",
+        data: { scene, x: person.x, y: person.y, angle: person.angle, mode, sleeping: sleepRemaining > 0, outfit: { top: outfit.top, pants: outfit.pants }, pushing: forestWheelbarrowPushing }
+      });
+    }
+
+    function drawRemotePlayer(targetCtx, forScene) {
+      const remote = net.remote;
+      if (!net.active || !remote || remote.scene !== forScene || remote.sleeping) return;
+      if (remote.mode !== "walk") return;
+      remote.dx += (remote.x - remote.dx) * .35;
+      remote.dy += (remote.y - remote.dy) * .35;
+      const previousKind = characterKind;
+      characterKind = remote.role;
+      targetCtx.save();
+      targetCtx.translate(remote.dx, remote.dy);
+      drawStandingPerson(targetCtx, "#00000033", remote.outfit || (remote.role === "man" ? outfitMan : outfitWoman));
+      targetCtx.restore();
+      characterKind = previousKind;
+      targetCtx.save();
+      targetCtx.font = "bold 10px system-ui";
+      targetCtx.textAlign = "center";
+      targetCtx.lineWidth = 3;
+      targetCtx.strokeStyle = "#10201a";
+      targetCtx.strokeText(remote.name, remote.dx, remote.dy - 28);
+      targetCtx.fillStyle = remote.role === "man" ? "#9cd3ff" : "#ffc2e0";
+      targetCtx.fillText(remote.name, remote.dx, remote.dy - 28);
+      targetCtx.restore();
+    }
+
+    function netHandleMessage(message) {
+      switch (message.t) {
+        case "authFail":
+          netErrorEl.textContent = message.error;
+          if (net.ws) net.ws.close();
+          net.ws = null;
+          break;
+        case "welcome": {
+          net.active = true;
+          net.name = message.name;
+          net.role = message.role;
+          net.partner = message.partner;
+          setCharacter(message.role);
+          if (message.outfit) { outfit.top = message.outfit.top; outfit.pants = message.outfit.pants; }
+          net.registry = buildSyncRegistry();
+          net.mirror = {};
+          if (message.hasWorld) netAdoptWorld(message.world); else netInitialUpload();
+          netAdoptClock(message.clock);
+          net.ready = true;
+          netPanel.hidden = true;
+          pauseButton.disabled = true;
+          resetButton.disabled = true;
+          updateNetBadge();
+          localStorage.setItem("zaraName", message.name);
+          showGameNotice(`Welcome, ${message.name}! You are playing as the ${message.role}. The farm is shared with your partner.`);
+          break;
+        }
+        case "ops": netApplyOps(message.ops, false); break;
+        case "canon": netApplyOps(message.ops, true); break;
+        case "clock": netOnClock(message); break;
+        case "host": net.isHost = message.isHost; break;
+        case "partner":
+          net.partner = { name: message.name, role: message.role, online: message.online };
+          if (!message.online) net.remote = null;
+          updateNetBadge();
+          break;
+        case "presence": {
+          const sceneChanged = !net.remote || net.remote.scene !== message.scene;
+          net.remote = { ...message, dx: net.remote && net.remote.dx !== undefined ? net.remote.dx : message.x, dy: net.remote && net.remote.dy !== undefined ? net.remote.dy : message.y };
+          if (sceneChanged) updateNetBadge();
+          break;
+        }
+        case "presenceGone": net.remote = null; updateNetBadge(); break;
+        case "kicked":
+          net.active = false; net.ready = false;
+          showGameNotice("You logged in somewhere else, so this session was closed.");
+          updateNetBadge();
+          break;
+        default:
+      }
+    }
+
+    function netConnect(register) {
+      const name = netNameInput.value.trim();
+      const password = netPasswordInput.value;
+      netErrorEl.textContent = "";
+      if (!name || password.length < 4) { netErrorEl.textContent = "Enter a name and a password of at least 4 characters."; return; }
+      net.creds = { name, password };
+      const protocol = location.protocol === "https:" ? "wss" : "ws";
+      const socket = new WebSocket(`${protocol}://${location.host}/ws`);
+      net.ws = socket;
+      socket.addEventListener("open", () => socket.send(JSON.stringify({ t: "auth", name, password, register, role: netRoleSelect.value })));
+      socket.addEventListener("message", (event) => { try { netHandleMessage(JSON.parse(event.data)); } catch (error) { console.error(error); } });
+      socket.addEventListener("close", () => {
+        if (net.ws !== socket) return;
+        if (net.active) {
+          net.ready = false;
+          net.remote = null;
+          netBadge.textContent = "● Connection lost. Reconnecting…";
+          clearTimeout(net.reconnectTimer);
+          net.reconnectTimer = setTimeout(() => netReconnect(), 2500);
+        }
+      });
+      socket.addEventListener("error", () => { if (!net.active) netErrorEl.textContent = "Could not reach the server."; });
+    }
+
+    function netReconnect() {
+      if (!net.creds) return;
+      const protocol = location.protocol === "https:" ? "wss" : "ws";
+      const socket = new WebSocket(`${protocol}://${location.host}/ws`);
+      net.ws = socket;
+      socket.addEventListener("open", () => socket.send(JSON.stringify({ t: "auth", name: net.creds.name, password: net.creds.password, register: false })));
+      socket.addEventListener("message", (event) => { try { netHandleMessage(JSON.parse(event.data)); } catch (error) { console.error(error); } });
+      socket.addEventListener("close", () => {
+        if (net.ws !== socket) return;
+        if (net.active) { net.ready = false; clearTimeout(net.reconnectTimer); net.reconnectTimer = setTimeout(() => netReconnect(), 2500); }
+      });
+    }
+
+    function netTick(now) {
+      if (!net.active) return;
+      netPresenceTick(now);
+      if (net.ready && now - net.lastSync >= 200) { net.lastSync = now; netSyncTick(); }
+      if (now % 1000 < 40) updateNetBadge();
+    }
+
+    function netSendOutfit() {
+      if (net.active) netSend({ t: "outfit", top: outfit.top, pants: outfit.pants });
+    }
+
+    function initNetPanel() {
+      if (!/^https?:$/.test(location.protocol)) return;
+      netNameInput.value = localStorage.getItem("zaraName") || "";
+      netPanel.hidden = false;
+      document.querySelector("#netLogin").addEventListener("click", () => netConnect(false));
+      document.querySelector("#netRegister").addEventListener("click", () => netConnect(true));
+      document.querySelector("#netSolo").addEventListener("click", () => { netPanel.hidden = true; });
+      netPasswordInput.addEventListener("keydown", (event) => { if (event.key === "Enter") netConnect(false); event.stopPropagation(); });
+      netNameInput.addEventListener("keydown", (event) => event.stopPropagation());
     }
 
     // Pine forestry
@@ -6413,6 +7253,7 @@
           targetCtx.fillRect(0, 0, width, height);
         }
       }
+      if (scene === "house2") drawHouse2Lights(targetCtx, width, height);
       targetCtx.restore();
     }
 
@@ -7865,7 +8706,9 @@
       { name: "Grey joggers", color: "#7b7f86" },
       { name: "Denim shorts", color: "#4b78b0", shorts: true }
     ];
-    const outfit = { top: 0, pants: 0 };
+    const outfitWoman = { top: 0, pants: 0 };
+    const outfitMan = { top: 1, pants: 1 };
+    let outfit = outfitWoman;
     const wardrobeStation = { x: 843, y: 205, radius: 70 };
     let wardrobeStage = null;
 
@@ -7882,6 +8725,7 @@
         showSceneNotice(`${outfitTops[index].name}. Now press 1-7 to choose pants.`);
       } else if (wardrobeStage === "pants") {
         outfit.pants = index;
+        netSendOutfit();
         wardrobeStage = null;
         showSceneNotice(`${outfitTops[outfit.top].name} with ${outfitPants[index].name.toLowerCase()}. Lovely!`);
       }
@@ -7941,6 +8785,7 @@
     }
 
     function drawStandingPerson(targetCtx, shadowColor, look = outfit) {
+      if (characterKind === "man") { drawStandingMan(targetCtx, shadowColor, look); return; }
       const top = outfitTops[look.top];
       const pants = outfitPants[look.pants];
       const skin = "#ebc7a6";
@@ -8083,7 +8928,7 @@
     }
 
     function drawScenePerson() {
-      if (scene === "house" && sleepRemaining > 0) return;
+      if ((scene === "house" || scene === "house2") && sleepRemaining > 0) return;
       if (riding || carDriving || tractorDriving) return;
       sceneCtx.save();
       sceneCtx.translate(person.x, person.y);
@@ -8127,12 +8972,14 @@
       else if (scene === "coop") drawCoopWorld(time);
       else if (scene === "cows") drawCowWorld(time);
       else if (scene === "hay") drawHayWorld(time);
+      else if (scene === "house2") drawHouse2World(time);
       else if (scene === "paddock") drawPaddockWorld(time);
       else if (scene === "house") drawHouseWorld();
       else if (scene === "garage") drawGarageWorld();
       else if (scene === "driveway") drawDrivewayWorld(time);
       else if (scene === "shop") drawShopWorld(time);
-      if (scene === "house" && wardrobeStage) drawWardrobePanel(sceneCtx);
+      drawRemotePlayer(sceneCtx, scene);
+      if ((scene === "house" || scene === "house2") && wardrobeStage) drawWardrobePanel(sceneCtx);
     }
 
     function drawYard() {
@@ -8253,6 +9100,7 @@
       if (robotOwned) drawRobotMower(ctx);
       if (forestWheelbarrowScene === "yard") drawWoodBarrow(ctx);
       if (!riding && !carDriving && !tractorDriving) drawPerson();
+      drawRemotePlayer(ctx, "yard");
       if (carryingCatcher) drawCatcher();
       drawDroppedBasket(ctx, "yard");
     }
@@ -9532,7 +10380,8 @@
       basketProgress.setAttribute("aria-valuenow", String(basketContents.length));
       basketHint.textContent = basketContents.length >= basketCapacity ? "full · kitchen"
         : basketHeld ? "carried" : basketPosition ? "set down" : "by the house";
-      const location = scene === "cows" ? "THE COW PADDOCK"
+      const location = scene === "house2" ? "THE SECOND HOUSE"
+        : scene === "cows" ? "THE COW PADDOCK"
         : scene === "hay" ? "THE HAY MEADOW"
         : scene === "coop" ? "THE COOP PADDOCK"
         : scene === "paddock" ? "THE PADDOCK"
@@ -9598,12 +10447,14 @@
       if (wakeInBedroom) {
         wakeInBedroom = false;
         inBed = true;
-        enterScene("house", bedroomBed.x, bedroomBed.y + 32);
+        if (characterKind === "man") enterScene("house2", house2Bed.x, house2Bed.y + 52);
+        else enterScene("house", bedroomBed.x, bedroomBed.y + 32);
       }
     }
 
     function pauseGame() {
       if (state !== "playing") return;
+      if (net.active) { showGameNotice("Pausing is off in online play: the day keeps running for both of you."); return; }
       state = "paused";
       startButton.textContent = "Resume day";
       pauseButton.disabled = true;
@@ -9611,6 +10462,7 @@
     }
 
     function resetGame() {
+      if (net.active) { showGameNotice("Reset is off in online play because the farm is shared."); return; }
       mowed = new Uint8Array(cols * rows);
       grassLastMowedDay.fill(1);
       day = 1;
@@ -9929,6 +10781,7 @@
           : nextScene === "orchard" ? "Apple orchard"
           : nextScene === "forestry" ? "Pine forestry"
           : nextScene === "coop" ? "Coop paddock"
+          : nextScene === "house2" ? "Second house"
           : nextScene === "cows" ? "Cow paddock"
           : nextScene === "hay" ? "Hay meadow"
           : nextScene === "paddock" ? "Sheep paddock"
@@ -9948,6 +10801,8 @@
             ? "Fell pines and split logs with the axe from the garage, load the wheelbarrow, then wheel the logs to the garage."
           : nextScene === "coop"
             ? "A quiet paddock of trees, flowers and butterflies. Chicks bought at the Country Store live here."
+          : nextScene === "house2"
+            ? "A second house with its own rooms: three bedrooms, a lounge, a kitchen and a garage. Press P to portal elsewhere."
           : nextScene === "cows"
             ? "Six cows and a calf live here. They need hay in the rack to give milk."
           : nextScene === "hay"
@@ -10451,6 +11306,8 @@
           }
           return;
         }
+      } else if (scene === "house2") {
+        if (interactWithHouse2()) return;
       } else if (scene === "cows") {
         if (interactWithCows()) return;
       } else if (scene === "hay") {
@@ -10685,8 +11542,27 @@
     function sleepToNextDay() {
       if (!isNight) return;
       sleepRemaining = 0;
+      if (net.active && net.serverDay > day) { applyNewDayLocally(net.serverDay); return; }
       isNight = false;
       advanceDay();
+      applyDayStartLocal(false);
+      if (net.active) netSend({ t: "newDay", day });
+    }
+
+    function applyNewDayLocally(newDay) {
+      day = newDay;
+      dayRemaining = 300;
+      sleepRemaining = 0;
+      isNight = false;
+      riding = false;
+      carDriving = false;
+      quadRiding = false;
+      tractorDriving = false;
+      forestWheelbarrowPushing = false;
+      applyDayStartLocal(true);
+    }
+
+    function applyDayStartLocal(remote) {
       const time = performance.now();
       weather = januaryWeather[(day - 1) % januaryWeather.length];
       if (previousWeather !== weather && !weatherNeedsShelter()) releaseShelteredAnimals(time);
@@ -10746,20 +11622,24 @@
       houseDoorsOpen = nightHouseDoorsOpen ?? { lounge: false, kitchen: false };
       nightHouseDoorsOpen = null;
       houseSpiders = [];
-      person.x = bedroomBed.x;
-      person.y = bedroomBed.y + 32;
-      showSceneNotice(`Day ${day} begins. You wake up in bed.`);
+      const homeScene = characterKind === "man" ? "house2" : "house";
+      const homeBed = characterKind === "man" ? house2Bed : bedroomBed;
+      if (scene !== homeScene) enterScene(homeScene, homeBed.x, homeBed.y + 32);
+      person.x = homeBed.x;
+      person.y = homeBed.y + 32;
+      showSceneNotice(remote ? `Day ${day} begins. Your partner turned in, so you wake up too.` : `Day ${day} begins. You wake up in bed.`);
       updateHud();
     }
 
     function startSleeping() {
       if (state !== "playing" || !isNight || sleepRemaining > 0) return;
-      if (scene !== "house" || distanceBetween(person, bedroomBed) > bedroomBed.radius) {
+      const bed = scene === "house2" ? house2Bed : bedroomBed;
+      if ((scene !== "house" && scene !== "house2") || distanceBetween(person, bed) > bed.radius) {
         showSceneNotice("Go to the bedroom bed to tuck in.");
         return;
       }
-      person.x = bedroomBed.x;
-      person.y = bedroomBed.y + 16;
+      person.x = bed.x;
+      person.y = bed.y + 16;
       sleepRemaining = 5;
       inBed = true;
       showSceneNotice("Tucked in. Morning in 5 seconds.");
@@ -10970,6 +11850,12 @@
         }
         if (distanceBetween(person, tunnelDoor) <= tunnelDoor.radius) {
           transitionThroughDoor("tunnel", 105, 570);
+          return;
+        }
+      } else if (scene === "house2") {
+        if (distanceBetween(person, house2FrontDoor) <= house2FrontDoor.radius) {
+          showSceneNotice("The front door shimmers. The portal opens.");
+          openPortal();
           return;
         }
       } else if (scene === "cows") {
@@ -11845,6 +12731,7 @@
     }
 
     function frame(timestamp) {
+      netTick(timestamp);
       const dt = Math.min((timestamp - (lastFrame || timestamp)) / 1000, .05);
       lastFrame = timestamp;
       if (state === "playing") {
@@ -12022,6 +12909,9 @@
           } else if (scene === "garden" || scene === "tunnel") {
             if (!personCollidesWithBeds(nextX, previousY, scene)) person.x = nextX;
             if (!personCollidesWithBeds(person.x, nextY, scene)) person.y = nextY;
+          } else if (scene === "house2") {
+            if (!house2Blocked(nextX, person.y)) person.x = nextX;
+            if (!house2Blocked(person.x, nextY)) person.y = nextY;
           } else if (scene === "hay") {
             if (!hayBlocked(nextX, person.y, 14)) person.x = nextX;
             if (!hayBlocked(person.x, nextY, 14)) person.y = nextY;
@@ -12122,7 +13012,7 @@
         updateWoodBarrowAndFire(dt);
         if (!isNight) {
           dayRemaining -= dt;
-          if (dayRemaining <= 0) beginNight();
+          if (dayRemaining <= 0) { if (net.active) dayRemaining = 0; else beginNight(); }
         }
         if (scene !== "yard") updateSceneHint();
         updateHud();
@@ -12139,7 +13029,7 @@
       if (scene !== "yard") {
         drawScene(timestamp);
         drawNightOverlay(sceneCtx, sceneCanvas.width, sceneCanvas.height, person.x, person.y, scene === "house");
-        if (scene !== "house" && scene !== "garage" && scene !== "shop" && scene !== "tunnel") drawWeatherEffects(sceneCtx, timestamp, sceneCanvas.width, sceneCanvas.height);
+        if (scene !== "house" && scene !== "garage" && scene !== "shop" && scene !== "tunnel" && scene !== "house2") drawWeatherEffects(sceneCtx, timestamp, sceneCanvas.width, sceneCanvas.height);
         if (scene === "garden") {
           drawNightInsects(sceneCtx, timestamp, sceneCanvas.width, sceneCanvas.height);
         }
@@ -12172,7 +13062,7 @@
         toggleBasket();
       }
       if (pressed && !event.repeat && key === "m") makeBed();
-      if (pressed && !event.repeat && key === "z" && scene === "house") startSleeping();
+      if (pressed && !event.repeat && key === "z" && (scene === "house" || scene === "house2")) startSleeping();
       if (pressed && !event.repeat && key === "h") commandSheepDog();
       if (pressed && !event.repeat && key === "f") pressFKey();
       if (pressed && !event.repeat && key === "c") toggleCarryCat();
@@ -12180,7 +13070,7 @@
       if (pressed && !event.repeat && key === "l") unloadTrailer();
       if (pressed && !event.repeat && key === "g") swapTrailerBale();
       if (pressed && !event.repeat && ["1", "2", "3", "4", "5", "6", "7"].includes(key)) {
-        if (wardrobeStage && scene === "house") chooseOutfit(Number(key));
+        if (wardrobeStage && (scene === "house" || scene === "house2")) chooseOutfit(Number(key));
         else if (key !== "7") takeSeedPacket(key);
       }
       if (pressed && !event.repeat && key === "Escape") {
@@ -12227,6 +13117,7 @@
     overlayButton.addEventListener("click", startGame);
     updateHud();
     drawYard();
+    initNetPanel();
     requestAnimationFrame(frame);
   </script>
 </body>
